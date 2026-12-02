@@ -1961,6 +1961,49 @@ html[data-theme="plum"] .nibble-match {
   box-shadow: 0 8px 22px rgba(0, 0, 0, 0.14);
 }
 
+/* ==========================================================================
+   SUBTLE ARCHIVAL CREATOR COLOPHON
+   ========================================================================== */
+
+.colophon {
+  position: fixed;
+  top: calc(var(--hud-h) + 33px);
+  left: 14px;
+  z-index: 15;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 9px;
+  letter-spacing: 0.06em;
+  color: var(--ink-muted);
+  opacity: 0.58;
+  pointer-events: none;
+  transition: opacity 140ms ease;
+}
+
+.colophon:hover,
+.colophon:focus-within {
+  opacity: 0.96;
+}
+
+.colophon a {
+  color: var(--ink-soft);
+  text-decoration: none;
+  pointer-events: auto;
+  border-bottom: 1px solid transparent;
+}
+
+.colophon a:hover,
+.colophon a:focus-visible {
+  color: var(--ink);
+  border-bottom-color: var(--rule-strong);
+  outline: none;
+}
+
+.colophon-sep {
+  opacity: 0.55;
+}
+
 .theme-menu-head {
   padding: 5px 9px;
   font-size: 8.5px;
@@ -2269,6 +2312,13 @@ html[data-theme="plum"] .nibble-match {
     justify-content: center;
     font-size: 14px;
     padding: 0 8px;
+  }
+
+  .colophon {
+    top: calc(var(--hud-h) + env(safe-area-inset-top) + 35px);
+    left: 10px;
+    font-size: 8.5px;
+    opacity: 0.56;
   }
 }
 
