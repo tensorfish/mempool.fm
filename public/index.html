@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="en" data-theme="paper">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#F3EEE0" />
+    <title>MEMPOOL.FM — Realtime Ethereum PBS &amp; Penguin Foundry</title>
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23F3EEE0'/%3E%3Crect x='2' y='2' width='28' height='28' fill='none' stroke='%231C1B1A' stroke-width='2'/%3E%3Cpolygon points='16,6 25,16 16,26 7,16' fill='%23E4BC30' stroke='%231C1B1A' stroke-width='1.5'/%3E%3Ccircle cx='16' cy='16' r='3' fill='%233E1C36'/%3E%3C/svg%3E"
+    />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <!-- Initial Archival Boot Screen (visible on first paint until live block & PBS data initialize) -->
+    <div id="boot-screen" class="boot-screen" role="status" aria-live="polite" aria-label="Initializing Mempool.fm">
+      <div class="boot-card">
+        <div class="boot-head">
+          <span class="boot-brand">
+            <span class="brand-glyph" aria-hidden="true">◆</span>
+            <span>MEMPOOL.FM</span>
+          </span>
+          <span class="boot-tag">MAINNET // -1 BLK</span>
+        </div>
+
+        <div class="boot-stage">
+          <svg class="boot-penguin" viewBox="0 0 88 88" width="76" height="76" aria-hidden="true">
+            <!-- Ground shadow -->
+            <ellipse cx="44" cy="76" rx="20" ry="4" fill="currentColor" opacity="0.14" />
+            <!-- Subtle stippled sunburst behind -->
+            <g stroke="#DE6E27" stroke-width="1.4" stroke-linecap="round" opacity="0.65">
+              <line x1="68" y1="16" x2="72" y2="11" />
+              <line x1="74" y1="23" x2="80" y2="22" />
+              <line x1="62" y1="13" x2="63" y2="7" />
+            </g>
+            <!-- Penguin body group (animated subtle waddle) -->
+            <g class="boot-penguin-body">
+              <!-- Feet -->
+              <path d="M35 71 L30 75 M35 71 L34 76 M35 71 L38 75" stroke="#1C1B1A" stroke-width="1.7" stroke-linecap="round" fill="none" />
+              <path d="M49 71 L46 75 M49 71 L50 76 M49 71 L54 75" stroke="#1C1B1A" stroke-width="1.7" stroke-linecap="round" fill="none" />
+              <!-- Opaque cotton belly -->
+              <path d="M31 40 C29 53 31 68 43 71 C54 71 57 58 55 43 C53 33 48 27 42 27 C36 27 32 32 31 40 Z" fill="#F7F3E8" stroke="#1C1B1A" stroke-width="1.9" />
+              <!-- Misregistered taupe watercolor back wash -->
+              <path d="M28 42 C27 56 30 68 38 70 C36 58 37 46 43 37 C47 32 45 26 40 26 C33 26 29 33 28 42 Z" fill="#8E756B" opacity="0.88" />
+              <path d="M29 41 C28 55 31 68 43 71 C54 71 57 58 55 43 C53 33 48 27 42 27 C35 27 30 33 29 41 Z" fill="none" stroke="#1C1B1A" stroke-width="1.8" />
+              <!-- Hand-hatched wing -->
+              <path d="M34 45 C29 51 28 60 33 63 C37 64 40 57 39 48 Z" fill="#5B4942" stroke="#1C1B1A" stroke-width="1.6" />
+              <!-- Gold foreman cap -->
+              <path d="M33 29 C35 22 46 21 50 27 L55 28 L33 29 Z" fill="#E4BC30" stroke="#1C1B1A" stroke-width="1.6" stroke-linejoin="round" />
+              <!-- Beak & pinprick eye -->
+              <polygon points="53,33 62,35 53,38" fill="#1C1B1A" />
+              <circle cx="48.5" cy="33" r="1.7" fill="#1C1B1A" />
+              <!-- Glowing Ethereum diamond held ahead -->
+              <polygon class="boot-diamond" points="69,36 75,44 69,52 63,44" fill="#E4BC30" stroke="#1C1B1A" stroke-width="1.6" stroke-linejoin="round" />
+              <line x1="63" y1="44" x2="75" y2="44" stroke="#1C1B1A" stroke-width="1.2" opacity="0.65" />
+            </g>
+          </svg>
+          <div class="boot-headline">PENGUIN BLOCK FOUNDRY</div>
+          <div class="boot-sub" id="boot-status-line">CONNECTING TO ETHEREUM MAINNET…</div>
+        </div>
+
+        <div class="boot-progress-wrap" aria-hidden="true">
+          <div class="boot-progress-track">
+            <div class="boot-progress-fill" id="boot-progress-fill"></div>
+          </div>
+          <span class="boot-pct" id="boot-pct">12%</span>
+        </div>
+
+        <ol class="boot-steps" id="boot-steps">
+          <li class="boot-step is-active" data-boot-step="1">
+            <span class="boot-step-num">01</span>
+            <span class="boot-step-label">SYNC MAINNET HEAD</span>
+            <span class="boot-step-state" id="boot-step-1">…</span>
+          </li>
+          <li class="boot-step" data-boot-step="2">
+            <span class="boot-step-num">02</span>
+            <span class="boot-step-label">CLASSIFY BLOCK TXS</span>
+            <span class="boot-step-state" id="boot-step-2">—</span>
+          </li>
+          <li class="boot-step" data-boot-step="3">
+            <span class="boot-step-num">03</span>
+            <span class="boot-step-label">LOAD MEV-BOOST BIDS</span>
+            <span class="boot-step-state" id="boot-step-3">—</span>
+          </li>
+        </ol>
+
+        <div class="boot-foot">
+          <span>DIRECT RPC · 255 VENUES · 7 RELAYS</span>
+          <button type="button" class="boot-retry-btn" id="boot-retry-btn" hidden>RETRY ↻</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Full-bleed interactive gouache / cyanotype Penguin Foundry & PBS stage -->
+    <canvas id="stage" aria-label="Realtime Ethereum mempool and PBS penguin visualization"></canvas>
+
+    <!-- Essentials-Only Architectural Swiss Hairline Header -->
+    <header id="hud-top" class="hud-top" aria-label="Ethereum mainnet telemetry">
+      <div class="hud-brand">
+        <div class="brand-mark" title="MEMPOOL.FM — Realtime Ethereum PBS Foundry">
+          <span class="brand-glyph" aria-hidden="true">◆</span>
+          <span class="brand-name">MEMPOOL.FM</span>
+        </div>
+
+        <div class="feed-pill is-connecting" id="feed-pill" role="status" aria-live="polite">
+          <span class="feed-dot" id="feed-dot" aria-hidden="true"></span>
+          <span id="feed-status-text">SYNC</span>
+        </div>
+
+        <div class="price-tag" title="Spot ETH / USD">
+          <span class="price-sym" aria-hidden="true">Ξ</span>
+          <span id="eth-price">$—</span>
+        </div>
+      </div>
+
+      <!-- Center: Live 12.0s Slot Vernier Bar -->
+      <div class="hud-vernier" aria-label="Live 12 second slot progress">
+        <div class="vernier-meta">
+          <span class="slot-label">
+            <span class="meta-k">SLOT</span>
+            <strong id="slot-number">#—</strong>
+          </span>
+          <span class="phase-pill phase-bidding" id="slot-phase">BIDDING</span>
+          <span class="slot-clock" id="slot-clock">0.0s / 12.0s</span>
+        </div>
+
+        <div class="vernier-bar" aria-hidden="true">
+          <div class="vernier-track">
+            <div class="vernier-fill" id="vernier-fill"></div>
+            <div class="vernier-head" id="vernier-head"></div>
+            <span class="vernier-tick" style="left: 0%"></span>
+            <span class="vernier-tick is-zero" style="left: 33.33%"></span>
+            <span class="vernier-tick" style="left: 66.67%"></span>
+            <span class="vernier-tick" style="left: 100%"></span>
+          </div>
+          <div class="vernier-scale">
+            <span style="left: 0%">-4s</span>
+            <span class="is-zero" style="left: 33.33%">0s</span>
+            <span style="left: 66.67%">+4s</span>
+            <span style="left: 100%">+12s</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right: Essential KPIs + 2 Ambient Non-Hiding Controls -->
+      <div class="hud-right">
+        <div class="hud-kpis" aria-label="Essential network metrics">
+          <div class="kpi-cell kpi-bid-cell">
+            <span class="kpi-label">TOP BID</span>
+            <span class="kpi-val" id="kpi-top-bid">— Ξ</span>
+          </div>
+          <div class="kpi-cell kpi-fee-cell">
+            <span class="kpi-label">BASE FEE</span>
+            <span class="kpi-val" id="kpi-base-fee">— gwei</span>
+          </div>
+          <div class="kpi-cell kpi-tps-cell">
+            <span class="kpi-label">TX/S</span>
+            <span class="kpi-val" id="kpi-tps">0.0</span>
+          </div>
+        </div>
+
+        <div class="hud-controls" aria-label="Ambient controls">
+          <button
+            type="button"
+            class="hdr-btn"
+            id="btn-block-sfx"
+            aria-pressed="false"
+            title="Emit chime &amp; stamp sound every time a block is mined"
+          >
+            <span class="hdr-glyph" aria-hidden="true">⟠</span>
+            <span class="ctrl-label">BLOCK SFX</span>
+          </button>
+          <button type="button" class="hdr-btn" id="btn-audio" aria-pressed="false" title="Toggle full Train Jazz &amp; penguin foley audio">
+            <span class="hdr-glyph" aria-hidden="true">♪</span>
+            <span class="ctrl-label">AUDIO</span>
+          </button>
+          <button type="button" class="hdr-btn" id="btn-theme" aria-pressed="false" title="Switch Cotton Paper / Cyanotype Blueprint theme">
+            <span class="hdr-glyph" aria-hidden="true">◐</span>
+            <span class="ctrl-label" id="state-theme">PAPER</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Compact 7-Pill Live Tx Taxonomy Strip -->
+    <nav id="tx-filter-bar" class="tx-filter-bar" aria-label="Spotlight mempool transactions by type">
+      <button type="button" class="tx-filter-pill is-active" data-tx-kind="" aria-pressed="true" title="Show all transaction types">
+        <span class="tx-pill-label">ALL</span>
+        <span class="tx-pill-count" id="tx-count-all">0</span>
+      </button>
+      <button type="button" class="tx-filter-pill" data-tx-kind="swap" aria-pressed="false" title="Spotlight DEX swaps">
+        <span class="tx-pill-dot tx-dot-swap" aria-hidden="true"></span>
+        <span class="tx-pill-label">⇄ SWAP</span>
+        <span class="tx-pill-count" id="tx-count-swap">0</span>
+      </button>
+      <button type="button" class="tx-filter-pill" data-tx-kind="token" aria-pressed="false" title="Spotlight ERC-20 token transfers">
+        <span class="tx-pill-dot tx-dot-token" aria-hidden="true"></span>
+        <span class="tx-pill-label">◉ TOKEN</span>
+        <span class="tx-pill-count" id="tx-count-token">0</span>
+      </button>
+      <button type="button" class="tx-filter-pill" data-tx-kind="exchange" aria-pressed="false" title="Spotlight exchange deposits &amp; withdrawals">
+        <span class="tx-pill-dot tx-dot-exchange" aria-hidden="true"></span>
+        <span class="tx-pill-label">→ CEX</span>
+        <span class="tx-pill-count" id="tx-count-exchange">0</span>
+      </button>
+      <button type="button" class="tx-filter-pill" data-tx-kind="approval" aria-pressed="false" title="Spotlight token approvals &amp; revokes">
+        <span class="tx-pill-dot tx-dot-approval" aria-hidden="true"></span>
+        <span class="tx-pill-label">✎ APPROVE</span>
+        <span class="tx-pill-count" id="tx-count-approval">0</span>
+      </button>
+      <button type="button" class="tx-filter-pill is-poison" data-tx-kind="poison" aria-pressed="false" title="Spotlight address poisoning &amp; dust spoofs">
+        <span class="tx-pill-dot tx-dot-poison" aria-hidden="true"></span>
+        <span class="tx-pill-label">☠ POISON</span>
+        <span class="tx-pill-count" id="tx-count-poison">0</span>
+      </button>
+      <button type="button" class="tx-filter-pill" data-tx-kind="blob" aria-pressed="false" title="Spotlight EIP-4844 L2 blob transactions">
+        <span class="tx-pill-dot tx-dot-blob" aria-hidden="true"></span>
+        <span class="tx-pill-label">◆ BLOB</span>
+        <span class="tx-pill-count" id="tx-count-blob">0</span>
+      </button>
+    </nav>
+
+    <!-- Desktop Hover Ink-Loupe Tooltip (suppressed on touch) -->
+    <aside id="loupe" class="loupe" hidden aria-hidden="true"></aside>
+
+    <!-- Mobile Scrim Backdrop for Boarding-Pass Drawer -->
+    <div id="drawer-backdrop" class="drawer-backdrop" hidden aria-hidden="true"></div>
+
+    <!-- Marathon Boarding-Pass & Forensic Tx Inspector Drawer -->
+    <aside id="ticket-drawer" class="ticket-drawer" hidden aria-label="PBS Inspector Drawer"></aside>
+
+    <script type="module" src="./src/main.js"></script>
+  </body>
+</html>

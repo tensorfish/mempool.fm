@@ -1,0 +1,14 @@
+{
+  "name": "mempool-fm",
+  "version": "1.0.0",
+  "description": "Real-time Ethereum PBS & Mempool visualizer",
+  "type": "module",
+  "scripts": {
+    "start": "node server.mjs",
+    "dev:cf": "npx wrangler dev",
+    "deploy:cf": "npx wrangler deploy"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  }
+}
