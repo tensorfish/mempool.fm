@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
+  <defs>
+    <pattern id="grid" width="48" height="48" patternUnits="userSpaceOnUse">
+      <path d="M48 0H0V48" fill="none" stroke="#D7CEBA" stroke-width="1"/>
+    </pattern>
+    <pattern id="hatch" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(35)">
+      <path d="M0 0V9" stroke="#D9AE42" stroke-width="3"/>
+    </pattern>
+  </defs>
+  <rect width="1200" height="630" fill="#F3EEE0"/>
+  <rect width="1200" height="630" fill="url(#grid)" opacity=".48"/>
+  <rect x="24" y="24" width="1152" height="582" fill="none" stroke="#1C1B1A" stroke-width="3"/>
+  <path d="M24 88H1176M24 526H1176" stroke="#1C1B1A" stroke-width="2"/>
+
+  <path d="M58 55 68 42 78 55 68 68Z" fill="#E4BC30" stroke="#1C1B1A" stroke-width="2"/>
+  <circle cx="68" cy="55" r="3.5" fill="#3E1C36"/>
+  <text x="94" y="64" font-family="DejaVu Sans Mono, monospace" font-size="27" font-weight="bold" letter-spacing="3" fill="#1C1B1A">MEMPOOL.FM</text>
+  <text x="1138" y="63" text-anchor="end" font-family="DejaVu Sans Mono, monospace" font-size="16" font-weight="bold" letter-spacing="2" fill="#5C554A">ETHEREUM MAINNET</text>
+
+  <text x="66" y="160" font-family="DejaVu Sans Mono, monospace" font-size="20" font-weight="bold" letter-spacing="4" fill="#A04F29">LIVE BLOCK FOUNDRY</text>
+  <text x="60" y="264" font-family="DejaVu Sans Mono, monospace" font-size="76" font-weight="bold" letter-spacing="-5" fill="#1C1B1A">ETHEREUM</text>
+  <text x="60" y="351" font-family="DejaVu Sans Mono, monospace" font-size="76" font-weight="bold" letter-spacing="-5" fill="#1C1B1A">MEMPOOL</text>
+  <rect x="64" y="380" width="438" height="3" fill="#1C1B1A"/>
+  <text x="64" y="426" font-family="DejaVu Sans Mono, monospace" font-size="21" font-weight="bold" letter-spacing="1" fill="#3E1C36">MEV-BOOST  /  BUILDER BIDS</text>
+  <text x="64" y="461" font-family="DejaVu Sans Mono, monospace" font-size="20" letter-spacing="1" fill="#5C554A">BLOCK SLOTS  /  TRANSACTION FLOW</text>
+
+  <rect x="674" y="126" width="445" height="340" fill="#EFE8D5" stroke="#1C1B1A" stroke-width="3"/>
+  <rect x="696" y="148" width="401" height="35" fill="#1C1B1A"/>
+  <text x="715" y="172" font-family="DejaVu Sans Mono, monospace" font-size="15" font-weight="bold" letter-spacing="2" fill="#F3EEE0">PENGUIN BLOCK FOUNDRY</text>
+  <circle cx="1028" cy="165" r="6" fill="#E4BC30"/>
+
+  <path d="M704 385H1090" stroke="#1C1B1A" stroke-width="2"/>
+  <path d="M711 313H866M711 337H843M711 361H825" stroke="#A99C82" stroke-width="4"/>
+  <rect x="728" y="278" width="36" height="106" fill="#D9AE42" stroke="#1C1B1A" stroke-width="2"/>
+  <rect x="775" y="307" width="36" height="77" fill="#DE6E27" stroke="#1C1B1A" stroke-width="2"/>
+  <rect x="822" y="329" width="36" height="55" fill="#3E1C36" stroke="#1C1B1A" stroke-width="2"/>
+  <text x="718" y="424" font-family="DejaVu Sans Mono, monospace" font-size="13" font-weight="bold" letter-spacing="2" fill="#5C554A">BUILDER BID AUCTION</text>
+
+  <circle cx="981" cy="315" r="93" fill="url(#hatch)" opacity=".46"/>
+  <ellipse cx="983" cy="393" rx="78" ry="13" fill="#1C1B1A" opacity=".17"/>
+  <path d="M935 299C931 258 944 227 976 224C1019 220 1036 259 1030 311L1019 372Q999 399 966 384Q937 370 935 299Z" fill="#7C655B" stroke="#1C1B1A" stroke-width="5"/>
+  <path d="M950 299C949 278 960 261 979 260C1003 259 1019 276 1019 306L1015 361Q995 384 967 370Q950 358 950 299Z" fill="#F7F3E8" stroke="#1C1B1A" stroke-width="4"/>
+  <path d="M941 299Q918 321 927 346Q934 355 948 346L962 314Z" fill="#5B4942" stroke="#1C1B1A" stroke-width="4"/>
+  <path d="M953 238Q968 205 1003 219L1025 236Z" fill="#E4BC30" stroke="#1C1B1A" stroke-width="4" stroke-linejoin="round"/>
+  <circle cx="999" cy="274" r="4" fill="#1C1B1A"/>
+  <path d="M1019 279 1042 286 1020 294Z" fill="#DE6E27" stroke="#1C1B1A" stroke-width="3"/>
+  <path d="M967 373 955 389M975 376 973 392M1006 374 1005 390M1013 369 1021 385" stroke="#1C1B1A" stroke-width="4" stroke-linecap="round"/>
+  <path d="M1073 244 1091 271 1073 298 1055 271Z" fill="#E4BC30" stroke="#1C1B1A" stroke-width="4"/>
+  <path d="M1055 271H1091" stroke="#1C1B1A" stroke-width="2"/>
+
+  <text x="62" y="567" font-family="DejaVu Sans Mono, monospace" font-size="19" font-weight="bold" letter-spacing="3" fill="#1C1B1A">WATCH THE NETWORK TAKE SHAPE</text>
+  <text x="1138" y="567" text-anchor="end" font-family="DejaVu Sans Mono, monospace" font-size="19" font-weight="bold" letter-spacing="2" fill="#3E1C36">MEMPOOL.FM  ↗</text>
+</svg>
