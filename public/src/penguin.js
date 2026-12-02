@@ -12,6 +12,7 @@ import {
   drawInkPath,
   drawWashShape,
   drawStenciledTag,
+  measureTextFast,
 } from './ink.js';
 
 function lerp(a, b, t) {
@@ -924,13 +925,17 @@ export class PenguinActor {
           ? -0.58 + Math.sin(time * 14) * 0.08
           : 0.06 - sinW * 0.24 * this.moveBlend + (this.chirpTimer > 0 ? -0.28 : 0) + pickSwing * 0.55;
 
+    // Avoid GPU `multiply` pipeline flushes on the ~12-20 moving mempool tx penguins
+    // while preserving lush `multiply` wash blending on Hero/Foreman, Builders, and Crew!
+    const useMultiply = this.role === 'tx' ? false : null;
+
     // 2a. FAR FLIPPER
     const farWingPivot = { x: 16, y: -56 };
     const farWingBase = FAR_WING_RAW.map((pt) => rotatePt(pt, farWingPivot.x, farWingPivot.y, farWingAngle));
     drawWashShape(ctx, farWingBase, {
       color: backWashDeep,
       deepColor: theme.wing,
-      alpha: 0.82,
+      alpha: this.role === 'tx' ? 0.85 : 0.82,
       offsetX: localLagX * 0.9,
       offsetY: localLagY * 0.9,
       wobble: isCompact ? 0.65 : 1.0,
@@ -939,6 +944,7 @@ export class PenguinActor {
       boilFrame,
       fast: isCompact,
       edgeBleed: !isCompact,
+      multiply: useMultiply,
     });
     drawInkPath(ctx, farWingBase, {
       closed: true,
@@ -977,7 +983,7 @@ export class PenguinActor {
     drawWashShape(ctx, TAUPE_WASH_PTS, {
       color: backWash,
       deepColor: backWashDeep,
-      alpha: theme.isDark ? 0.86 : 0.78,
+      alpha: this.role === 'tx' ? (theme.isDark ? 0.86 : 0.82) : (theme.isDark ? 0.86 : 0.78),
       offsetX: localLagX,
       offsetY: localLagY,
       wobble: isCompact ? 1.0 : 1.5,
@@ -986,6 +992,7 @@ export class PenguinActor {
       boilFrame,
       fast: isCompact,
       edgeBleed: !isCompact,
+      multiply: useMultiply,
     });
 
     // Crown shade glaze (full LOD)
@@ -999,6 +1006,7 @@ export class PenguinActor {
         seed: this.seed + 19,
         boilFrame,
         edgeBleed: false,
+        multiply: useMultiply,
       });
     }
 
@@ -1044,7 +1052,7 @@ export class PenguinActor {
     drawWashShape(ctx, nearWingBase, {
       color: theme.wing,
       deepColor: theme.wingDeep,
-      alpha: 0.84,
+      alpha: this.role === 'tx' ? 0.86 : 0.84,
       offsetX: localLagX * 0.75,
       offsetY: localLagY * 0.75,
       wobble: isCompact ? 0.75 : 1.1,
@@ -1053,6 +1061,7 @@ export class PenguinActor {
       boilFrame,
       fast: isCompact,
       edgeBleed: !isCompact,
+      multiply: useMultiply,
     });
 
     // Hand-hatched parallel lines along dark wing (LOD: 9 strokes full, 4 strokes compact)
@@ -1190,7 +1199,8 @@ export class PenguinActor {
     const popLift = Math.sin(Math.min(1, (1 - frac) * 4.5) * Math.PI * 0.5) * 7;
     const fadeAlpha = clamp(frac * 3.0, 0, 1);
 
-    const estW = Math.max(54, this.foremanCallout.length * 5.8 + 18);
+    const calloutFont = '700 8.6px "IBM Plex Mono", ui-monospace, monospace';
+    const estW = Math.max(54, measureTextFast(ctx, this.foremanCallout, calloutFont) + 20);
     let cx = this.x;
     if (Number.isFinite(maxX) && maxX > estW + 16) {
       cx = clamp(cx, estW * 0.5 + 8, maxX - estW * 0.5 - 8);
@@ -1235,7 +1245,11 @@ export class PenguinActor {
     const startsWithSym = /^[☠⇄→←∞⚡★◆⌘◉◩⇶◈Ξ]/.test(cleaned);
     const labelText = startsWithSym ? cleaned : `${style.glyph} ${cleaned}`;
 
-    const estW = Math.max(46, labelText.length * 5.6 + 18);
+    const isUnlimitedApproval = this.txKind === 'approval' && this.tx.approvalScope === 'unlimited';
+    const isDanger = this.txKind === 'poison' || isUnlimitedApproval;
+    const labelWeight = isDanger || this.spotlighted ? 700 : 600;
+    const labelFont = `${labelWeight} 8.2px "IBM Plex Mono", ui-monospace, monospace`;
+    const estW = Math.max(46, measureTextFast(ctx, labelText, labelFont) + 19);
     const estH = 16;
     const lx = maxX > estW + 16
       ? clamp(this.x, 8 + estW * 0.5, maxX - 8 - estW * 0.5)
@@ -1258,8 +1272,6 @@ export class PenguinActor {
       }
     }
 
-    const isUnlimitedApproval = this.txKind === 'approval' && this.tx.approvalScope === 'unlimited';
-    const isDanger = this.txKind === 'poison' || isUnlimitedApproval;
     const borderCol = isDanger ? theme.vermilion : style.color;
     const tagBg = isDanger && !theme.isDark
       ? 'rgba(252, 240, 236, 0.94)'

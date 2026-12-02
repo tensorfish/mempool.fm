@@ -8,6 +8,7 @@
 
 import {
   getActiveTheme,
+  getActiveThemeName,
   getBuilderColor,
   getTxKindStyle,
   formatBuilderLabel,
@@ -150,7 +151,16 @@ export class MempoolWorld {
     this.placeMoundMode = false;
     this.pointer = { x: -1000, y: -1000, inside: false };
 
+    // Offscreen static backdrop cache (rebuilt ONLY on resize, DPR, mobile switch, or theme change)
+    this.dpr = 1;
+    this._backdropCanvas = null;
+    this._backdropKey = '';
+
     this.rebuildLayout(width, height, true);
+  }
+
+  invalidateBackdrop() {
+    this._backdropKey = '';
   }
 
   #measureInsets() {
@@ -191,6 +201,7 @@ export class MempoolWorld {
       this.#rebuildDesktopLayout(oldGround, resetPlatforms || wasMobile);
     }
     this.#computeChainGeometry();
+    this.invalidateBackdrop();
   }
 
   #rebuildDesktopLayout(oldGround, resetPlatforms) {
@@ -585,7 +596,7 @@ export class MempoolWorld {
       life: 0.90,
       seed: Math.floor(Math.random() * 999),
     });
-    if (this.blooms.length > 20) this.blooms.shift();
+    while (this.blooms.length > 6) this.blooms.shift();
   }
 
   spawnDust(x, y, vx = 0, count = 4, color = null) {
@@ -603,8 +614,8 @@ export class MempoolWorld {
         color: c,
       });
     }
-    if (this.dust.length > 100) {
-      this.dust.splice(0, this.dust.length - 100);
+    if (this.dust.length > 40) {
+      this.dust.splice(0, this.dust.length - 40);
     }
   }
 
@@ -1013,16 +1024,16 @@ export class MempoolWorld {
     return null;
   }
 
-  // Draw background layers, Quarry Mounds, Divider, and 3-Stage Synchronous PBS Foundry backdrop
-  drawBack(ctx, paperPattern, time) {
-    const theme = getActiveTheme();
-
+  // Pre-render all static mural artwork (paper/grid, vignette, ambient sunbursts, botanicals,
+  // quarry floor horizon, diamond-and-bowl divider, static chamber frames & proposer bridge floor)
+  // onto an offscreen Retina canvas once per layout/DPR/theme change!
+  #drawStaticBackdropLayers(bctx, paperPattern, theme) {
     // 1. Cotton rag / archival cyanotype ground
-    ctx.fillStyle = paperPattern || theme.bg;
-    ctx.fillRect(0, 0, this.width, this.height);
+    bctx.fillStyle = paperPattern || theme.bg;
+    bctx.fillRect(0, 0, this.width, this.height);
 
     // 2. Subtle archival gallery warmth vignette
-    const glow = ctx.createRadialGradient(
+    const glow = bctx.createRadialGradient(
       (this.isMobile ? this.width : this.splitX) * 0.45,
       this.height * 0.18,
       40,
@@ -1032,28 +1043,93 @@ export class MempoolWorld {
     );
     glow.addColorStop(0, theme.glowTop);
     glow.addColorStop(1, theme.glowEdge);
-    ctx.fillStyle = glow;
-    ctx.fillRect(0, 0, this.width, this.height);
+    bctx.fillStyle = glow;
+    bctx.fillRect(0, 0, this.width, this.height);
 
-    // 3. Quarry Meadow Zone (Left 58% desktop / Top 43% mobile)
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(0, 0, this.isMobile ? this.width : this.splitX, this.isMobile ? this.splitY : this.height);
-    ctx.clip();
+    // 3. Static Quarry Meadow artwork clipped to Quarry Zone
+    bctx.save();
+    bctx.beginPath();
+    bctx.rect(0, 0, this.isMobile ? this.width : this.splitX, this.isMobile ? this.splitY : this.height);
+    bctx.clip();
 
     for (const sb of this.sunbursts) {
-      drawStippledSunburst(ctx, sb.x, sb.y, sb.r, {
+      drawStippledSunburst(bctx, sb.x, sb.y, sb.r, {
         color: sb.isTangerine ? theme.tangerine : theme.ochre,
         rings: 6,
         alpha: theme.isDark ? sb.alpha * 0.72 : sb.alpha,
         seed: sb.seed,
-        phase: time * sb.speed,
+        phase: 0,
       });
     }
 
     for (const bot of this.botanicals) {
-      this.#drawBotanical(ctx, bot, theme);
+      this.#drawBotanical(bctx, bot, theme);
     }
+
+    this.#drawGround(bctx, theme);
+    bctx.restore();
+
+    // 4. Golden Diamond-and-Bowl Architectural Divider (vertical desktop / horizontal mobile)
+    this.#drawDivider(bctx, theme);
+
+    // 5. Static outer chamber backing, default borders, corner registration ticks & Proposer bridge floor
+    const { tier1, tier2, tier3, deckY } = this.spine;
+    if (tier1) this.#drawStaticChamberBase(bctx, tier1, theme);
+    if (tier2) {
+      this.#drawStaticChamberBase(bctx, tier2, theme);
+      if (Number.isFinite(deckY)) {
+        drawInkPath(bctx, [
+          { x: tier2.x + 14, y: deckY },
+          { x: tier2.x + tier2.w - 14, y: deckY },
+        ], { color: theme.inkSoft, lineWidth: 1.3, alpha: 0.65, wobble: 0.45, seed: 612 });
+      }
+    }
+    if (tier3) this.#drawStaticChamberBase(bctx, tier3, theme);
+  }
+
+  #ensureBackdrop(paperPattern, dpr) {
+    if (typeof document === 'undefined') return null;
+    const scale = Math.max(1, Number(dpr) || this.dpr || 1);
+    const key = `${this.width}|${this.height}|${scale}|${this.isMobile ? 1 : 0}|${getActiveThemeName()}`;
+    if (this._backdropCanvas && this._backdropKey === key) {
+      return this._backdropCanvas;
+    }
+
+    if (!this._backdropCanvas) {
+      this._backdropCanvas = document.createElement('canvas');
+    }
+    const targetW = Math.max(1, Math.round(this.width * scale));
+    const targetH = Math.max(1, Math.round(this.height * scale));
+    if (this._backdropCanvas.width !== targetW) this._backdropCanvas.width = targetW;
+    if (this._backdropCanvas.height !== targetH) this._backdropCanvas.height = targetH;
+
+    const bctx = this._backdropCanvas.getContext('2d');
+    if (!bctx) return null;
+
+    bctx.setTransform(scale, 0, 0, scale, 0, 0);
+    bctx.clearRect(0, 0, this.width, this.height);
+    this.#drawStaticBackdropLayers(bctx, paperPattern, getActiveTheme());
+    this._backdropKey = key;
+    return this._backdropCanvas;
+  }
+
+  // Draw background layers, Quarry Mounds, Divider, and 3-Stage Synchronous PBS Foundry backdrop
+  drawBack(ctx, paperPattern, time, dpr = this.dpr) {
+    const theme = getActiveTheme();
+    const backdrop = this.#ensureBackdrop(paperPattern, dpr);
+
+    // 1. Single fast GPU blit for all static mural, ground, divider & chamber frames!
+    if (backdrop) {
+      ctx.drawImage(backdrop, 0, 0, this.width, this.height);
+    } else {
+      this.#drawStaticBackdropLayers(ctx, paperPattern, theme);
+    }
+
+    // 2. Dynamic Quarry Meadow elements (swaying reeds, drifting motes, user platforms, 3 builder mounds)
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, this.isMobile ? this.width : this.splitX, this.isMobile ? this.splitY : this.height);
+    ctx.clip();
 
     this.#drawReeds(ctx, theme);
 
@@ -1067,8 +1143,6 @@ export class MempoolWorld {
     }
     ctx.restore();
 
-    this.#drawGround(ctx, theme);
-
     for (const p of this.platforms) {
       this.#drawPlatform(ctx, p, time, theme);
     }
@@ -1079,11 +1153,8 @@ export class MempoolWorld {
 
     ctx.restore(); // end Quarry Zone clip
 
-    // 4. Golden Diamond-and-Bowl Architectural Divider (vertical desktop / horizontal mobile)
-    this.#drawDivider(ctx, theme);
-
-    // 5. 3-Stage Synchronous PBS Foundry (01 RELAY AUCTION -> 02 PROPOSER SEAL -> 03 ETHEREUM CHAIN)
-    this.#drawFoundryBack(ctx, time, theme);
+    // 3. Dynamic 3-Stage Synchronous PBS Foundry (animated rails, header pills, bid curve, anvil, chain)
+    this.#drawFoundryBack(ctx, time, theme, Boolean(backdrop));
   }
 
   // Draw foreground FX & physical flying blocks (ore arcs, bid envelopes, delivering block, chute block, blooms, dust)
@@ -1816,33 +1887,48 @@ export class MempoolWorld {
 
   // --- 3-STAGE SYNCHRONOUS PBS FOUNDRY RENDERERS ---
 
-  #drawChamberFrame(ctx, rect, indexTag, title, rightMeta, theme, accentColor = null) {
+  #drawStaticChamberBase(ctx, rect, theme) {
     ctx.save();
     ctx.fillStyle = theme.chamberBg;
     ctx.beginPath();
     ctx.roundRect(rect.x, rect.y, rect.w, rect.h, 5);
     ctx.fill();
 
-    ctx.strokeStyle = accentColor || theme.ruleStrong;
-    ctx.lineWidth = accentColor ? 1.3 : 1;
+    ctx.strokeStyle = theme.ruleStrong;
+    ctx.lineWidth = 1;
     ctx.stroke();
 
     const tick = 5;
     ctx.strokeStyle = theme.ink;
     ctx.globalAlpha = 0.52;
+    ctx.beginPath();
     for (const [cx, cy, dx, dy] of [
       [rect.x, rect.y, 1, 1],
       [rect.x + rect.w, rect.y, -1, 1],
       [rect.x, rect.y + rect.h, 1, -1],
       [rect.x + rect.w, rect.y + rect.h, -1, -1],
     ]) {
-      ctx.beginPath();
       ctx.moveTo(cx + dx * tick, cy);
       ctx.lineTo(cx, cy);
       ctx.lineTo(cx, cy + dy * tick);
-      ctx.stroke();
     }
+    ctx.stroke();
     ctx.restore();
+  }
+
+  #drawChamberFrame(ctx, rect, indexTag, title, rightMeta, theme, accentColor = null, skipStaticBase = false) {
+    if (!skipStaticBase) {
+      this.#drawStaticChamberBase(ctx, rect, theme);
+    }
+    if (accentColor) {
+      ctx.save();
+      ctx.strokeStyle = accentColor;
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.roundRect(rect.x, rect.y, rect.w, rect.h, 5);
+      ctx.stroke();
+      ctx.restore();
+    }
 
     drawStenciledTag(ctx, rect.x + 10, rect.y, `${indexTag} ${title}`, {
       fontSize: this.isMobile ? 8.2 : 9,
@@ -1868,7 +1954,7 @@ export class MempoolWorld {
     }
   }
 
-  #drawFoundryBack(ctx, time, theme) {
+  #drawFoundryBack(ctx, time, theme, hasBackdrop = false) {
     const { tier1, tier2, tier3 } = this.spine;
     const cg = this.chainGeometry;
     if (!tier1 || !tier2 || !tier3) return;
@@ -1943,7 +2029,8 @@ export class MempoolWorld {
       'RELAY AUCTION',
       phaseLabel,
       theme,
-      stage === 'verdict' ? theme.verdigris : null
+      stage === 'verdict' ? theme.verdigris : null,
+      hasBackdrop
     );
     this.#drawTier1RelayAuction(ctx, tier1, time, theme);
 
@@ -1965,14 +2052,15 @@ export class MempoolWorld {
       'PROPOSER SEAL',
       proposerStatus,
       theme,
-      stage === 'sealing' ? theme.plum : null
+      stage === 'sealing' ? theme.plum : null,
+      hasBackdrop
     );
-    this.#drawTier2Proposer(ctx, tier2, time, theme);
+    this.#drawTier2Proposer(ctx, tier2, time, theme, hasBackdrop);
 
     // === STAGE 03: ETHEREUM CHAIN ===
     const headBlock = this.sealedBlocks[0];
     const headTag = headBlock?.blockNumber ? `HEAD #${headBlock.blockNumber}` : 'MAINNET CHAIN';
-    this.#drawChamberFrame(ctx, tier3, '03', 'ETHEREUM CHAIN', headTag, theme);
+    this.#drawChamberFrame(ctx, tier3, '03', 'ETHEREUM CHAIN', headTag, theme, null, hasBackdrop);
     this.#drawTier3Chain(ctx, tier3, time, theme);
   }
 
@@ -2220,7 +2308,7 @@ export class MempoolWorld {
     const ditherSeries = activeSeries.length ? activeSeries : series;
 
     // Sample leading envelope in crisp vertical strips to keep Bayer dither super fast at 60fps
-    const stripW = 6;
+    const stripW = 8;
     const leaderPigment = this.replay.leader ? getBuilderColor(this.replay.leaderColorIdx ?? this.replay.leader) : theme.ochre;
     for (let sx = plotX; sx < sweepX; sx += stripW) {
       const ms = minMs + ((sx - plotX) / plotW) * (maxMs - minMs);
@@ -2340,12 +2428,14 @@ export class MempoolWorld {
 
   // --- STAGE 02: PROPOSER SEAL BRIDGE & ANVIL ---
 
-  #drawTier2Proposer(ctx, r, time, theme) {
+  #drawTier2Proposer(ctx, r, time, theme, hasBackdrop = false) {
     const deckY = this.spine.deckY;
-    drawInkPath(ctx, [
-      { x: r.x + 14, y: deckY },
-      { x: r.x + r.w - 14, y: deckY },
-    ], { color: theme.inkSoft, lineWidth: 1.3, alpha: 0.65, wobble: 0.45, seed: 612 });
+    if (!hasBackdrop) {
+      drawInkPath(ctx, [
+        { x: r.x + 14, y: deckY },
+        { x: r.x + r.w - 14, y: deckY },
+      ], { color: theme.inkSoft, lineWidth: 1.3, alpha: 0.65, wobble: 0.45, seed: 612 });
+    }
 
     const ax = this.spine.anvilAnchor.x;
     const bw = this.isMobile ? 60 : 68;

@@ -2,7 +2,24 @@
 // stippled sunbursts, 4x4 ordered Bayer dithering, 90-degree architectural circuit rails,
 // and Swiss/Marathon stenciled telemetry pills.
 
-import { getActiveTheme, getActiveThemeName, THEMES } from './themes.js';
+import { getActiveTheme, getActiveThemeName, resolveThemeName, THEMES } from './themes.js';
+
+function hexToRgbTuple(hex) {
+  const clean = String(hex || '#1C1B1A').replace('#', '');
+  const full = clean.length === 3
+    ? clean[0] + clean[0] + clean[1] + clean[1] + clean[2] + clean[2]
+    : clean;
+  return [
+    parseInt(full.slice(0, 2), 16) || 28,
+    parseInt(full.slice(2, 4), 16) || 27,
+    parseInt(full.slice(4, 6), 16) || 26,
+  ];
+}
+
+function rgbaHex(hex, alpha) {
+  const [r, g, b] = hexToRgbTuple(hex);
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}
 
 // Backward-compatible dynamic proxy exposing the active theme's pigment tokens
 export const PALETTE = new Proxy(THEMES.paper, {
@@ -22,6 +39,70 @@ const BAYER_4X4 = [
 ];
 
 const patternCache = new Map();
+const ditherPatternCache = new Map();
+const textWidthCache = new Map();
+
+const MAX_DITHER_PATTERNS = 256;
+const MAX_TEXT_CACHE = 500;
+
+// Cached text width lookup so 60fps stencil tags & labels never repeatedly trigger font shaping
+export function measureTextFast(ctx, text, font = null) {
+  const str = String(text ?? '');
+  const f = font || ctx.font;
+  const key = `${f}\0${str}`;
+  const hit = textWidthCache.get(key);
+  if (hit !== undefined) return hit;
+
+  let w;
+  if (font && ctx.font !== font) {
+    const prev = ctx.font;
+    ctx.font = font;
+    w = ctx.measureText(str).width;
+    ctx.font = prev;
+  } else {
+    w = ctx.measureText(str).width;
+  }
+
+  if (textWidthCache.size >= MAX_TEXT_CACHE) {
+    textWidthCache.clear();
+  }
+  textWidthCache.set(key, w);
+  return w;
+}
+
+function getBayerPattern(ctx, fill, cs, level) {
+  const key = `${fill}|${cs}|${level}`;
+  let pat = ditherPatternCache.get(key);
+  if (pat !== undefined) return pat;
+
+  if (typeof document === 'undefined') return null;
+  const tileSize = 4 * cs;
+  const off = document.createElement('canvas');
+  off.width = tileSize;
+  off.height = tileSize;
+  const octx = off.getContext('2d');
+  octx.fillStyle = fill;
+
+  const dotSize = Math.max(1, cs - 0.35);
+  const density = level / 16;
+  for (let row = 0; row < 4; row++) {
+    const bayerRow = BAYER_4X4[row];
+    for (let col = 0; col < 4; col++) {
+      if (density > (bayerRow[col] + 0.5) / 16) {
+        octx.fillRect(col * cs, row * cs, dotSize, dotSize);
+      }
+    }
+  }
+
+  pat = ctx.createPattern(off, 'repeat');
+  if (ditherPatternCache.size >= MAX_DITHER_PATTERNS) {
+    // Evict oldest entry (FIFO Map order)
+    const firstKey = ditherPatternCache.keys().next().value;
+    ditherPatternCache.delete(firstKey);
+  }
+  ditherPatternCache.set(key, pat);
+  return pat;
+}
 
 // Fast deterministic hash for stable hand-drawn jitter (no flickering at rest).
 export function hash1D(n) {
@@ -38,129 +119,128 @@ export function noise1D(x, seed = 0) {
   return a + (b - a) * u;
 }
 
-// Generate and cache seamless cotton-rag paper or archival cyanotype blueprint grain tile per theme.
+// Generate and cache seamless cotton/washi rag paper or archival dark drafting-grid grain tile per theme.
 export function createPaperPattern(ctx, themeName = getActiveThemeName()) {
-  const key = themeName === 'blueprint' ? 'blueprint' : 'paper';
+  const key = resolveThemeName(themeName);
   if (patternCache.has(key)) {
     return patternCache.get(key);
   }
 
-  const theme = THEMES[key];
+  const theme = THEMES[key] || THEMES.paper;
+  const baseBg = theme.paper || theme.bg;
+  const warmBg = theme.paperWarm || theme.bgWarm || baseBg;
   const size = 256;
   const off = document.createElement('canvas');
   off.width = size;
   off.height = size;
   const octx = off.getContext('2d');
 
-  octx.fillStyle = theme.bg;
+  octx.fillStyle = baseBg;
   octx.fillRect(0, 0, size, size);
 
-  if (key === 'paper') {
-    // Warm mottled watercolor-paper tone clouds
+  if (!theme.isDark) {
+    // Light archival rag (Cotton Paper, Kyoto Washi, Flexoki Linen): warm mottled tone clouds
     for (let i = 0; i < 42; i++) {
       const x = hash1D(i * 3.1 + 1) * size;
       const y = hash1D(i * 5.7 + 2) * size;
       const r = 18 + hash1D(i * 7.3 + 3) * 34;
       const g = octx.createRadialGradient(x, y, 2, x, y, r);
-      g.addColorStop(0, i % 2 === 0 ? 'rgba(214, 198, 165, 0.085)' : 'rgba(255, 252, 244, 0.095)');
-      g.addColorStop(1, 'rgba(243, 238, 224, 0)');
+      g.addColorStop(0, i % 2 === 0 ? rgbaHex(warmBg, 0.24) : rgbaHex('#FFFFFF', 0.11));
+      g.addColorStop(1, rgbaHex(baseBg, 0));
       octx.fillStyle = g;
       octx.beginPath();
       octx.arc(x, y, r, 0, Math.PI * 2);
       octx.fill();
     }
 
-    // Fine cotton tooth & tiny organic flecks
+    // Fine cotton / washi tooth & tiny organic flecks
     const img = octx.getImageData(0, 0, size, size);
     const d = img.data;
     for (let i = 0; i < d.length; i += 4) {
       const px = i >> 2;
-      const n = (hash1D(px * 0.73 + 11.4) - 0.5) * 9;
+      const n = (hash1D(px * 0.73 + 11.4) - 0.5) * 8.5;
       d[i] = Math.min(255, Math.max(0, d[i] + n));
       d[i + 1] = Math.min(255, Math.max(0, d[i + 1] + n * 0.95));
-      d[i + 2] = Math.min(255, Math.max(0, d[i + 2] + n * 0.85));
+      d[i + 2] = Math.min(255, Math.max(0, d[i + 2] + n * 0.88));
     }
     octx.putImageData(img, 0, 0);
 
-    // Faint cellulose paper fibers
-    octx.strokeStyle = 'rgba(130, 114, 92, 0.075)';
+    // Faint cellulose rag fibers tinted from theme umber
+    octx.strokeStyle = rgbaHex(theme.umber, 0.085);
     octx.lineWidth = 0.7;
+    octx.beginPath();
     for (let i = 0; i < 38; i++) {
       const x = hash1D(i * 13.7 + 5) * size;
       const y = hash1D(i * 19.1 + 9) * size;
       const ang = hash1D(i * 23.3) * Math.PI * 2;
       const len = 4 + hash1D(i * 29.9) * 8;
-      octx.beginPath();
       octx.moveTo(x, y);
       octx.lineTo(x + Math.cos(ang) * len, y + Math.sin(ang) * len);
-      octx.stroke();
     }
+    octx.stroke();
   } else {
-    // Archival Cyanotype Blueprint indigo wash clouds
+    // Dark archival drafting ground (Cyanotype, Marathon HUD, Velvet Gold): subtle tonal wash clouds
+    const accentWash = key === 'obsidian' ? theme.ochre : key === 'plum' ? theme.plum : theme.cobalt;
     for (let i = 0; i < 36; i++) {
       const x = hash1D(i * 4.3 + 2) * size;
       const y = hash1D(i * 6.9 + 5) * size;
       const r = 22 + hash1D(i * 8.1 + 3) * 44;
       const g = octx.createRadialGradient(x, y, 2, x, y, r);
-      g.addColorStop(0, i % 2 === 0 ? 'rgba(58, 166, 216, 0.07)' : 'rgba(6, 16, 32, 0.14)');
-      g.addColorStop(1, 'rgba(14, 33, 58, 0)');
+      g.addColorStop(0, i % 2 === 0 ? rgbaHex(accentWash, 0.055) : rgbaHex(warmBg, 0.24));
+      g.addColorStop(1, rgbaHex(baseBg, 0));
       octx.fillStyle = g;
       octx.beginPath();
       octx.arc(x, y, r, 0, Math.PI * 2);
       octx.fill();
     }
 
-    // Subtle sensitized rag grain
+    // Subtle sensitized rag tooth
     const img = octx.getImageData(0, 0, size, size);
     const d = img.data;
     for (let i = 0; i < d.length; i += 4) {
       const px = i >> 2;
-      const n = (hash1D(px * 0.79 + 19.2) - 0.5) * 7.5;
-      d[i] = Math.min(255, Math.max(0, d[i] + n * 0.8));
-      d[i + 1] = Math.min(255, Math.max(0, d[i + 1] + n * 0.9));
+      const n = (hash1D(px * 0.79 + 19.2) - 0.5) * 7.2;
+      d[i] = Math.min(255, Math.max(0, d[i] + n * 0.85));
+      d[i + 1] = Math.min(255, Math.max(0, d[i + 1] + n * 0.90));
       d[i + 2] = Math.min(255, Math.max(0, d[i + 2] + n));
     }
     octx.putImageData(img, 0, 0);
 
-    // Crisp architectural drafting grid (major 64px, minor 16px, registration crosses)
-    octx.strokeStyle = 'rgba(243, 237, 224, 0.045)';
+    // Crisp architectural drafting grid (minor 16px, major 64px)
+    octx.strokeStyle = rgbaHex(theme.ink, 0.042);
     octx.lineWidth = 1;
+    octx.beginPath();
     for (let g = 0; g < size; g += 16) {
-      octx.beginPath();
       octx.moveTo(g + 0.5, 0);
       octx.lineTo(g + 0.5, size);
-      octx.stroke();
-      octx.beginPath();
       octx.moveTo(0, g + 0.5);
       octx.lineTo(size, g + 0.5);
-      octx.stroke();
     }
+    octx.stroke();
 
-    octx.strokeStyle = 'rgba(243, 237, 224, 0.10)';
+    octx.strokeStyle = rgbaHex(theme.ink, 0.095);
+    octx.beginPath();
     for (let g = 0; g < size; g += 64) {
-      octx.beginPath();
       octx.moveTo(g + 0.5, 0);
       octx.lineTo(g + 0.5, size);
-      octx.stroke();
-      octx.beginPath();
       octx.moveTo(0, g + 0.5);
       octx.lineTo(size, g + 0.5);
-      octx.stroke();
     }
+    octx.stroke();
 
-    // Delicate white-chalk rag fibers
-    octx.strokeStyle = 'rgba(243, 237, 224, 0.04)';
+    // Delicate chalk rag fibers
+    octx.strokeStyle = rgbaHex(theme.ink, 0.038);
     octx.lineWidth = 0.65;
+    octx.beginPath();
     for (let i = 0; i < 24; i++) {
       const x = hash1D(i * 17.3 + 4) * size;
       const y = hash1D(i * 21.7 + 8) * size;
       const ang = hash1D(i * 27.1) * Math.PI * 2;
       const len = 4 + hash1D(i * 31.3) * 7;
-      octx.beginPath();
       octx.moveTo(x, y);
       octx.lineTo(x + Math.cos(ang) * len, y + Math.sin(ang) * len);
-      octx.stroke();
     }
+    octx.stroke();
   }
 
   const pattern = ctx.createPattern(off, 'repeat');
@@ -365,21 +445,24 @@ export function drawStippledSunburst(ctx, x, y, maxR, {
     ctx.globalAlpha = alpha * (0.95 - frac * 0.2);
 
     const rot = phase * (rIdx % 2 === 0 ? 1 : -0.7) + hash1D(seed + rIdx * 3.1) * Math.PI;
+    // Batch every dash in the ring into ONE path & ONE stroke (~30x faster!)
+    ctx.beginPath();
     for (let d = 0; d < dashes; d++) {
       const a = rot + (d / dashes) * Math.PI * 2 + (hash1D(seed * 19 + rIdx * 31 + d) - 0.5) * 0.08;
       const rJitter = (hash1D(seed * 7 + rIdx * 13 + d * 2) - 0.5) * 2.2;
       const r0 = r + rJitter;
       const r1 = r0 + dashLen * (0.75 + hash1D(seed + d * 5.3) * 0.5);
-      ctx.beginPath();
-      ctx.moveTo(Math.cos(a) * r0, Math.sin(a) * r0);
-      ctx.lineTo(Math.cos(a) * r1, Math.sin(a) * r1);
-      ctx.stroke();
+      const ca = Math.cos(a);
+      const sa = Math.sin(a);
+      ctx.moveTo(ca * r0, sa * r0);
+      ctx.lineTo(ca * r1, sa * r1);
     }
+    ctx.stroke();
   }
   ctx.restore();
 }
 
-// 4x4 Ordered Bayer Matrix Dithered Rectangle (dither-kit craft for gas bars, candidate blocks, quarry depth)
+// 4x4 Ordered Bayer Matrix Dithered Rectangle backed by 4*cs x 4*cs CanvasPattern tile cache (~400x faster!)
 export function drawDitherRect(ctx, x, y, w, h, density01, color = null, cellSize = 3, opts = {}) {
   if (w <= 0 || h <= 0) return;
   const density = Math.max(0, Math.min(1, density01));
@@ -391,40 +474,41 @@ export function drawDitherRect(ctx, x, y, w, h, density01, color = null, cellSiz
   const gradient = opts.gradient || 'flat'; // 'flat' | 'vertical' | 'vertical-inv' | 'horizontal'
   const cs = Math.max(2, Math.round(cellSize));
 
-  const cols = Math.ceil(w / cs);
-  const rows = Math.ceil(h / cs);
-  const startX = Math.floor(x);
-  const startY = Math.floor(y);
-
   ctx.save();
-  ctx.fillStyle = fill;
   ctx.globalAlpha = alpha;
 
-  // Clip strictly to target rect so fractional edges stay razor-clean
-  ctx.beginPath();
-  ctx.rect(x, y, w, h);
-  ctx.clip();
+  const fillBand = (bx, by, bw, bh, localDensity) => {
+    if (bw <= 0 || bh <= 0) return;
+    const level = Math.max(1, Math.min(16, Math.round(localDensity * 16)));
+    const pat = getBayerPattern(ctx, fill, cs, level);
+    ctx.fillStyle = pat || fill;
+    ctx.fillRect(bx, by, bw, bh);
+  };
 
-  for (let row = 0; row < rows; row++) {
-    const bayerRow = BAYER_4X4[row & 3];
-    const py = startY + row * cs;
-    let rowDensity = density;
-    if (gradient === 'vertical') {
-      rowDensity = density * (0.3 + 0.7 * (row / Math.max(1, rows - 1)));
-    } else if (gradient === 'vertical-inv') {
-      rowDensity = density * (1 - 0.7 * (row / Math.max(1, rows - 1)));
+  if (gradient === 'flat') {
+    fillBand(x, y, w, h, density);
+  } else if (gradient === 'vertical' || gradient === 'vertical-inv') {
+    const bands = 4;
+    const bandH = h / bands;
+    for (let b = 0; b < bands; b++) {
+      const frac = (b + 0.5) / bands;
+      const mult = gradient === 'vertical' ? (0.32 + 0.68 * frac) : (1 - 0.68 * frac);
+      const y0 = y + b * bandH;
+      const bh = b === bands - 1 ? Math.max(0, y + h - y0) : Math.min(y + h - y0, Math.ceil(bandH));
+      fillBand(x, y0, w, bh, density * mult);
     }
-
-    for (let col = 0; col < cols; col++) {
-      let localDensity = rowDensity;
-      if (gradient === 'horizontal') {
-        localDensity = density * (0.25 + 0.75 * (col / Math.max(1, cols - 1)));
-      }
-      const threshold = (bayerRow[col & 3] + 0.5) / 16;
-      if (localDensity > threshold) {
-        ctx.fillRect(startX + col * cs, py, cs - 0.35, cs - 0.35);
-      }
+  } else if (gradient === 'horizontal') {
+    const bands = 4;
+    const bandW = w / bands;
+    for (let b = 0; b < bands; b++) {
+      const frac = (b + 0.5) / bands;
+      const mult = 0.28 + 0.72 * frac;
+      const x0 = x + b * bandW;
+      const bw = b === bands - 1 ? Math.max(0, x + w - x0) : Math.min(x + w - x0, Math.ceil(bandW));
+      fillBand(x0, y, bw, h, density * mult);
     }
+  } else {
+    fillBand(x, y, w, h, density);
   }
 
   ctx.restore();
@@ -572,11 +656,12 @@ export function drawStenciledTag(ctx, x, y, text, opts = {}) {
 
   ctx.save();
   ctx.globalAlpha = alpha;
-  ctx.font = `${fontWeight} ${fontSize}px "IBM Plex Mono", "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace`;
+  const fontStr = `${fontWeight} ${fontSize}px "IBM Plex Mono", "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace`;
+  ctx.font = fontStr;
   const str = String(text ?? '');
-  const metrics = ctx.measureText(str);
+  const measuredW = measureTextFast(ctx, str, fontStr);
   const dotSpace = dotColor ? fontSize * 0.85 + 3 : 0;
-  const textW = metrics.width + str.length * fontSize * letterSpacing * 0.35;
+  const textW = measuredW + str.length * fontSize * letterSpacing * 0.35;
   const w = Math.ceil(textW + paddingX * 2 + dotSpace);
   const h = Math.ceil(fontSize + paddingY * 2 + 2);
 

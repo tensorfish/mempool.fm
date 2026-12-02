@@ -36,6 +36,7 @@ const els = {
   btnAudio: $('btn-audio'),
   btnTheme: $('btn-theme'),
   stateTheme: $('state-theme'),
+  themeMenu: $('theme-menu'),
   txFilterBar: $('tx-filter-bar'),
   txCountAll: $('tx-count-all'),
   txCountSwap: $('tx-count-swap'),
@@ -49,8 +50,21 @@ const els = {
   ticketDrawer: $('ticket-drawer'),
 };
 
+const THEME_META = {
+  paper: { short: 'PAPER', themeColor: '#F3EEE0' },
+  blueprint: { short: 'CYAN', themeColor: '#0E213A' },
+  matcha: { short: 'WASHI', themeColor: '#E9EFE2' },
+  terracotta: { short: 'LINEN', themeColor: '#F4E9D7' },
+  obsidian: { short: 'HUD', themeColor: '#141518' },
+  plum: { short: 'PLUM', themeColor: '#1B1222' },
+};
+
+const initialThemeAttr = document.documentElement.dataset.theme;
+const initialTheme = initialThemeAttr && THEME_META[initialThemeAttr] ? initialThemeAttr : 'paper';
+
 const state = {
-  theme: 'paper',
+  theme: initialTheme,
+  themeMenuOpen: false,
   ethUsd: 0,
   audioEnabled: false,
   blockSoundEnabled: false,
@@ -244,118 +258,165 @@ function openSlotTicket(slotNum) {
 }
 
 // ============================================================================
-// DESKTOP HOVER INK-LOUPE TOOLTIP
+// DESKTOP HOVER INK-LOUPE TOOLTIP (Zero-Reflow Entity-Key Cached)
 // ============================================================================
 
-function renderLoupe(entity, pointer) {
-  if (!entity || !pointer) {
-    els.loupe.hidden = true;
-    return;
-  }
+let lastLoupeKey = null;
+let cachedLoupeW = 220;
+let cachedLoupeH = 110;
 
-  let html = '';
+function getLoupeEntityKey(entity) {
+  if (!entity) return null;
   if (entity.kind === 'block' && entity.block) {
     const blk = entity.block;
-    const reward = Number(blk.valueEth ?? blk.rewardEth ?? 0);
-    const gasPct =
-      blk.gasUsed && blk.gasLimit
-        ? `${((blk.gasUsed / blk.gasLimit) * 100).toFixed(0)}%`
-        : '—';
-    html = `
-      <div class="loupe-head">
-        <span>BLOCK #${fmtInt(blk.blockNumber ?? blk.number)}</span>
-        <span class="loupe-tag">SEALED ✓</span>
-      </div>
-      <div class="loupe-rows">
-        <span class="loupe-k">SLOT</span><span class="loupe-v">#${fmtInt(blk.slot)}</span>
-        <span class="loupe-k">BUILDER</span><span class="loupe-v">${escapeHtml(blk.builder || 'Vanilla')}</span>
-        <span class="loupe-k">REWARD</span><span class="loupe-v">${reward > 0 ? `${fmtEth(reward, 4)} Ξ` : 'VANILLA'}</span>
-        <span class="loupe-k">GAS / BLOBS</span><span class="loupe-v">${gasPct} · ${blk.blobCount ?? 0}B</span>
-      </div>
-      <div class="loupe-hint">CLICK TO OPEN BOARDING PASS ▸</div>
-    `;
-  } else if (entity.kind === 'builder') {
+    return `block:${blk.blockNumber ?? blk.number ?? ''}:${blk.slot ?? ''}:${blk.valueEth ?? ''}`;
+  }
+  if (entity.kind === 'builder') {
     const bName =
       typeof entity.builder === 'string'
         ? entity.builder
         : entity.builder?.name || entity.name || 'Builder';
     const bidEth = Number(entity.currentBidEth ?? entity.builder?.maxBidEth ?? 0);
-    html = `
-      <div class="loupe-head">
-        <span>${escapeHtml(bName.toUpperCase())}</span>
-        <span class="loupe-tag">${entity.isLeader ? '◆ LEADER' : 'QUARRY'}</span>
-      </div>
-      <div class="loupe-rows">
-        <span class="loupe-k">LIVE BID</span><span class="loupe-v">${fmtEth(bidEth, 4)} Ξ</span>
-        ${state.ethUsd > 0 ? `<span class="loupe-k">USD</span><span class="loupe-v">$${(bidEth * state.ethUsd).toFixed(2)}</span>` : ''}
-      </div>
-      <div class="loupe-hint">CLICK TO INSPECT / SOLO ▸</div>
-    `;
-  } else if (entity.kind === 'tx' && entity.tx) {
+    return `builder:${bName}:${entity.isLeader ? 1 : 0}:${Math.round(bidEth * 10000)}`;
+  }
+  if (entity.kind === 'tx' && entity.tx) {
     const tx = entity.tx;
-    const kindLower = String(tx.kind || 'transfer').toLowerCase();
-    const kind = kindLower.toUpperCase();
-    const headline = tx.actionLabel || tx.protocol || 'Ethereum';
-    const summary = tx.actionSummary || null;
-    const detail =
-      tx.poisonReason ||
-      (tx.exchangeName
-        ? `${tx.exchangeDir === 'withdrawal' ? '← ' : '→ '}${tx.exchangeName}`
-        : null) ||
-      (tx.spenderLabel ? `Spender: ${tx.spenderLabel}` : null) ||
-      (tx.tokenAmountFormatted && tx.tokenSymbol
-        ? `${tx.tokenAmountFormatted} ${tx.tokenSymbol}`
-        : null) ||
-      tx.protocol ||
-      tx.tokenSymbol ||
-      null;
-    const valStr =
-      tx.tokenAmountFormatted && tx.tokenSymbol
-        ? `${tx.tokenAmountFormatted} ${tx.tokenSymbol}`
-        : `${fmtEth(tx.valueEth ?? 0, 4)} Ξ`;
-    html = `
-      <div class="loupe-head">
-        <span>${escapeHtml(headline)}</span>
-        <span class="loupe-tag kind-${escapeHtml(kindLower)}">${escapeHtml(kind)}</span>
-      </div>
-      ${
-        kindLower === 'poison'
-          ? `<div class="loupe-alert">⚠ ${escapeHtml(summary || tx.poisonReason || 'Address poisoning / dust spoof')}</div>`
-          : summary
-            ? `<div class="loupe-summary">${escapeHtml(summary)}</div>`
-            : ''
-      }
-      <div class="loupe-rows">
-        ${detail && kindLower !== 'poison' && detail !== summary ? `<span class="loupe-k">DETAIL</span><span class="loupe-v">${escapeHtml(detail)}</span>` : ''}
-        ${tx.methodName ? `<span class="loupe-k">METHOD</span><span class="loupe-v">${escapeHtml(tx.methodName)}()</span>` : ''}
-        <span class="loupe-k">VALUE</span><span class="loupe-v">${escapeHtml(valStr)}</span>
-        <span class="loupe-k">TIP</span><span class="loupe-v">${Number(tx.priorityGwei ?? 0).toFixed(2)} gwei${tx.isMev ? ' ⚡' : ''}</span>
-      </div>
-      <div class="loupe-hint">CLICK FOR FORENSIC TICKET ▸</div>
-    `;
-  } else {
+    return `tx:${tx.hash || tx.actionLabel || tx.protocol || ''}`;
+  }
+  return null;
+}
+
+function hideLoupe() {
+  if (lastLoupeKey !== null || !els.loupe.hidden) {
+    lastLoupeKey = null;
     els.loupe.hidden = true;
+  }
+}
+
+function renderLoupe(entity, pointer) {
+  if (!entity || !pointer) {
+    hideLoupe();
     return;
   }
 
-  els.loupe.innerHTML = html;
-  els.loupe.hidden = false;
+  const key = getLoupeEntityKey(entity);
+  if (!key) {
+    hideLoupe();
+    return;
+  }
+
+  if (key !== lastLoupeKey) {
+    let html = '';
+    if (entity.kind === 'block' && entity.block) {
+      const blk = entity.block;
+      const reward = Number(blk.valueEth ?? blk.rewardEth ?? 0);
+      const gasPct =
+        blk.gasUsed && blk.gasLimit
+          ? `${((blk.gasUsed / blk.gasLimit) * 100).toFixed(0)}%`
+          : '—';
+      html = `
+        <div class="loupe-head">
+          <span>BLOCK #${fmtInt(blk.blockNumber ?? blk.number)}</span>
+          <span class="loupe-tag">SEALED ✓</span>
+        </div>
+        <div class="loupe-rows">
+          <span class="loupe-k">SLOT</span><span class="loupe-v">#${fmtInt(blk.slot)}</span>
+          <span class="loupe-k">BUILDER</span><span class="loupe-v">${escapeHtml(blk.builder || 'Vanilla')}</span>
+          <span class="loupe-k">REWARD</span><span class="loupe-v">${reward > 0 ? `${fmtEth(reward, 4)} Ξ` : 'VANILLA'}</span>
+          <span class="loupe-k">GAS / BLOBS</span><span class="loupe-v">${gasPct} · ${blk.blobCount ?? 0}B</span>
+        </div>
+        <div class="loupe-hint">CLICK TO OPEN BOARDING PASS ▸</div>
+      `;
+    } else if (entity.kind === 'builder') {
+      const bName =
+        typeof entity.builder === 'string'
+          ? entity.builder
+          : entity.builder?.name || entity.name || 'Builder';
+      const bidEth = Number(entity.currentBidEth ?? entity.builder?.maxBidEth ?? 0);
+      html = `
+        <div class="loupe-head">
+          <span>${escapeHtml(bName.toUpperCase())}</span>
+          <span class="loupe-tag">${entity.isLeader ? '◆ LEADER' : 'QUARRY'}</span>
+        </div>
+        <div class="loupe-rows">
+          <span class="loupe-k">LIVE BID</span><span class="loupe-v">${fmtEth(bidEth, 4)} Ξ</span>
+          ${state.ethUsd > 0 ? `<span class="loupe-k">USD</span><span class="loupe-v">$${(bidEth * state.ethUsd).toFixed(2)}</span>` : ''}
+        </div>
+        <div class="loupe-hint">CLICK TO INSPECT / SOLO ▸</div>
+      `;
+    } else if (entity.kind === 'tx' && entity.tx) {
+      const tx = entity.tx;
+      const kindLower = String(tx.kind || 'transfer').toLowerCase();
+      const kind = kindLower.toUpperCase();
+      const headline = tx.actionLabel || tx.protocol || 'Ethereum';
+      const summary = tx.actionSummary || null;
+      const detail =
+        tx.poisonReason ||
+        (tx.exchangeName
+          ? `${tx.exchangeDir === 'withdrawal' ? '← ' : '→ '}${tx.exchangeName}`
+          : null) ||
+        (tx.spenderLabel ? `Spender: ${tx.spenderLabel}` : null) ||
+        (tx.tokenAmountFormatted && tx.tokenSymbol
+          ? `${tx.tokenAmountFormatted} ${tx.tokenSymbol}`
+          : null) ||
+        tx.protocol ||
+        tx.tokenSymbol ||
+        null;
+      const valStr =
+        tx.tokenAmountFormatted && tx.tokenSymbol
+          ? `${tx.tokenAmountFormatted} ${tx.tokenSymbol}`
+          : `${fmtEth(tx.valueEth ?? 0, 4)} Ξ`;
+      html = `
+        <div class="loupe-head">
+          <span>${escapeHtml(headline)}</span>
+          <span class="loupe-tag kind-${escapeHtml(kindLower)}">${escapeHtml(kind)}</span>
+        </div>
+        ${
+          kindLower === 'poison'
+            ? `<div class="loupe-alert">⚠ ${escapeHtml(summary || tx.poisonReason || 'Address poisoning / dust spoof')}</div>`
+            : summary
+              ? `<div class="loupe-summary">${escapeHtml(summary)}</div>`
+              : ''
+        }
+        <div class="loupe-rows">
+          ${detail && kindLower !== 'poison' && detail !== summary ? `<span class="loupe-k">DETAIL</span><span class="loupe-v">${escapeHtml(detail)}</span>` : ''}
+          ${tx.methodName ? `<span class="loupe-k">METHOD</span><span class="loupe-v">${escapeHtml(tx.methodName)}()</span>` : ''}
+          <span class="loupe-k">VALUE</span><span class="loupe-v">${escapeHtml(valStr)}</span>
+          <span class="loupe-k">TIP</span><span class="loupe-v">${Number(tx.priorityGwei ?? 0).toFixed(2)} gwei${tx.isMev ? ' ⚡' : ''}</span>
+        </div>
+        <div class="loupe-hint">CLICK FOR FORENSIC TICKET ▸</div>
+      `;
+    } else {
+      hideLoupe();
+      return;
+    }
+
+    lastLoupeKey = key;
+    els.loupe.innerHTML = html;
+    els.loupe.hidden = false;
+    const rect = els.loupe.getBoundingClientRect();
+    if (rect.width > 0 && rect.height > 0) {
+      cachedLoupeW = rect.width;
+      cachedLoupeH = rect.height;
+    }
+  } else if (els.loupe.hidden) {
+    els.loupe.hidden = false;
+  }
 
   const margin = 12;
   const topBound = 54;
   const bottomBound = window.innerHeight - 14;
-  const rect = els.loupe.getBoundingClientRect();
 
   let left = pointer.x + 18;
   let top = pointer.y - 16;
 
-  if (left + rect.width + margin > window.innerWidth) {
-    left = pointer.x - rect.width - 18;
+  if (left + cachedLoupeW + margin > window.innerWidth) {
+    left = pointer.x - cachedLoupeW - 18;
   }
-  left = Math.max(margin, Math.min(window.innerWidth - rect.width - margin, left));
+  left = Math.max(margin, Math.min(window.innerWidth - cachedLoupeW - margin, left));
 
-  if (top + rect.height > bottomBound) {
-    top = bottomBound - rect.height;
+  if (top + cachedLoupeH > bottomBound) {
+    top = bottomBound - cachedLoupeH;
   }
   top = Math.max(topBound, top);
 
@@ -383,6 +444,25 @@ if (els.drawerBackdrop) {
   });
 }
 
+// Zero-reflow HUD memoization & cached vernier track width
+let lastSlotText = '';
+let lastPhaseText = '';
+let lastClockText = '';
+let lastTopBidText = '';
+let cachedVernierTrackW = 0;
+
+function measureVernierTrack() {
+  const track = els.vernierFill?.parentElement;
+  if (track) {
+    const w = track.clientWidth;
+    if (w > 0) cachedVernierTrackW = w;
+  }
+}
+
+measureVernierTrack();
+window.addEventListener('resize', measureVernierTrack, { passive: true });
+window.addEventListener('orientationchange', () => setTimeout(measureVernierTrack, 80), { passive: true });
+
 const stage = createMempoolStage(els.stageCanvas, {
   onHoverEntity(entity, pointer) {
     renderLoupe(entity, pointer);
@@ -390,7 +470,7 @@ const stage = createMempoolStage(els.stageCanvas, {
 
   onSelectEntity(entity) {
     if (!entity) return;
-    els.loupe.hidden = true;
+    hideLoupe();
     if (entity.kind === 'block' && entity.block) {
       const blk = entity.block;
       const slot = Number(blk.slot);
@@ -428,12 +508,19 @@ const stage = createMempoolStage(els.stageCanvas, {
     state.lastHudUpdateMs = now;
 
     if (replayState.slot) {
-      els.slotNumber.textContent = `#${fmtInt(replayState.slot)}`;
+      const slotText = `#${fmtInt(replayState.slot)}`;
+      if (slotText !== lastSlotText) {
+        lastSlotText = slotText;
+        els.slotNumber.textContent = slotText;
+      }
     }
 
     const phase = String(replayState.phase || 'BIDDING').toUpperCase();
-    els.slotPhase.textContent = phase;
-    els.slotPhase.className = `phase-pill phase-${phase.toLowerCase()}`;
+    if (phase !== lastPhaseText) {
+      lastPhaseText = phase;
+      els.slotPhase.textContent = phase;
+      els.slotPhase.className = `phase-pill phase-${phase.toLowerCase()}`;
+    }
 
     const elapsed = Number.isFinite(replayState.elapsedSec)
       ? replayState.elapsedSec
@@ -441,14 +528,28 @@ const stage = createMempoolStage(els.stageCanvas, {
         ? replayState.progress01 * 12
         : 0;
     const clampedSec = Math.max(0, Math.min(12, elapsed));
-    const pct = Math.max(0, Math.min(100, (clampedSec / 12) * 100));
+    const progress01 = Math.max(0, Math.min(1, clampedSec / 12));
 
-    els.slotClock.textContent = `${clampedSec.toFixed(1)}s / 12.0s`;
-    els.vernierFill.style.width = `${pct.toFixed(2)}%`;
-    els.vernierHead.style.left = `${pct.toFixed(2)}%`;
+    const clockText = `${clampedSec.toFixed(1)}s / 12.0s`;
+    if (clockText !== lastClockText) {
+      lastClockText = clockText;
+      els.slotClock.textContent = clockText;
+    }
+
+    // 100% GPU-composited vernier updates (zero layout reflow)
+    els.vernierFill.style.transform = `scaleX(${progress01.toFixed(4)})`;
+    if (cachedVernierTrackW <= 0) measureVernierTrack();
+    if (cachedVernierTrackW > 0) {
+      const headX = progress01 * cachedVernierTrackW - 1;
+      els.vernierHead.style.transform = `translate3d(${headX.toFixed(1)}px, 0, 0)`;
+    }
 
     if (Number.isFinite(replayState.topBidEth) && replayState.topBidEth > 0) {
-      els.kpiTopBid.textContent = `${fmtEth(replayState.topBidEth, 4)} Ξ`;
+      const topBidText = `${fmtEth(replayState.topBidEth, 4)} Ξ`;
+      if (topBidText !== lastTopBidText) {
+        lastTopBidText = topBidText;
+        els.kpiTopBid.textContent = topBidText;
+      }
     }
 
     if (
@@ -524,31 +625,70 @@ els.btnAudio.addEventListener('click', () => {
   els.btnAudio.setAttribute('aria-pressed', String(state.audioEnabled));
 });
 
-function applyTheme(nextTheme) {
-  const normalized = nextTheme === 'blueprint' ? 'blueprint' : 'paper';
+function setThemeMenuOpen(open) {
+  state.themeMenuOpen = Boolean(open);
+  if (els.themeMenu) els.themeMenu.hidden = !state.themeMenuOpen;
+  els.btnTheme.classList.toggle('is-active', state.themeMenuOpen);
+  els.btnTheme.setAttribute('aria-expanded', String(state.themeMenuOpen));
+}
+
+function applyTheme(nextTheme, { persist = true } = {}) {
+  const normalized = THEME_META[nextTheme] ? nextTheme : 'paper';
+  const meta = THEME_META[normalized];
   state.theme = normalized;
   document.documentElement.dataset.theme = normalized;
   const themeObj = setActiveTheme(normalized) || getActiveTheme() || THEMES[normalized];
   const metaTheme = document.querySelector('meta[name="theme-color"]');
   if (metaTheme) {
-    metaTheme.setAttribute(
-      'content',
-      normalized === 'blueprint' ? '#0E213A' : themeObj?.bg || '#F3EEE0'
-    );
+    metaTheme.setAttribute('content', meta.themeColor || themeObj?.themeColor || themeObj?.bg || '#F3EEE0');
+  }
+  if (persist) {
+    try {
+      localStorage.setItem('mempool-theme', normalized);
+    } catch {}
   }
 
-  const isBlueprint = normalized === 'blueprint';
-  els.btnTheme.classList.toggle('is-active', isBlueprint);
-  els.btnTheme.setAttribute('aria-pressed', String(isBlueprint));
-  els.stateTheme.textContent = isBlueprint ? 'CYAN' : 'PAPER';
+  if (els.stateTheme) els.stateTheme.textContent = meta.short;
+  if (els.themeMenu) {
+    els.themeMenu.querySelectorAll('[data-theme-pick]').forEach((btn) => {
+      const isCurrent = btn.dataset.themePick === normalized;
+      btn.classList.toggle('is-active', isCurrent);
+      btn.setAttribute('aria-checked', String(isCurrent));
+    });
+  }
 
   stage.setTheme(normalized);
   ticketDrawer.refreshTheme();
 }
 
-els.btnTheme.addEventListener('click', () => {
-  applyTheme(state.theme === 'paper' ? 'blueprint' : 'paper');
+els.btnTheme.addEventListener('click', (e) => {
+  e.stopPropagation();
+  setThemeMenuOpen(!state.themeMenuOpen);
 });
+
+if (els.themeMenu) {
+  els.themeMenu.querySelectorAll('[data-theme-pick]').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      applyTheme(btn.dataset.themePick, { persist: true });
+      setThemeMenuOpen(false);
+    });
+  });
+}
+
+document.addEventListener('click', (e) => {
+  if (
+    state.themeMenuOpen &&
+    els.themeMenu &&
+    !els.themeMenu.contains(e.target) &&
+    !els.btnTheme.contains(e.target)
+  ) {
+    setThemeMenuOpen(false);
+  }
+});
+
+// Sync stage & theme menu immediately on load with saved/initial theme
+applyTheme(state.theme, { persist: false });
 
 // ============================================================================
 // 7-PILL LIVE TX TAXONOMY FILTER BAR
@@ -632,7 +772,9 @@ function recordLocalTxFallback(txs) {
 
 window.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
-    if (ticketDrawer.isOpen()) {
+    if (state.themeMenuOpen) {
+      setThemeMenuOpen(false);
+    } else if (ticketDrawer.isOpen()) {
       ticketDrawer.close();
     } else if (state.soloBuilder) {
       setSoloBuilder(null);
@@ -672,7 +814,11 @@ function applyAuction(auction, deliveredBlock = null) {
 
   const topBuilder = auction.builders?.[0];
   if (topBuilder && Number.isFinite(topBuilder.maxBidEth)) {
-    els.kpiTopBid.textContent = `${fmtEth(topBuilder.maxBidEth, 4)} Ξ`;
+    const topBidText = `${fmtEth(topBuilder.maxBidEth, 4)} Ξ`;
+    if (topBidText !== lastTopBidText) {
+      lastTopBidText = topBidText;
+      els.kpiTopBid.textContent = topBidText;
+    }
   }
 }
 
@@ -739,16 +885,18 @@ function dismissBootScreen() {
     clearTimeout(bootRetryTimer);
     bootRetryTimer = null;
   }
-  // Wait 2 animation frames so the live canvas paints its first populated frame behind the curtain
-  requestAnimationFrame(() => {
-    requestAnimationFrame(() => {
-      if (!els.bootScreen) return;
-      els.bootScreen.classList.add('is-leaving');
-      setTimeout(() => {
-        if (els.bootScreen) els.bootScreen.hidden = true;
-      }, 340);
-    });
-  });
+  let started = false;
+  const startFade = () => {
+    if (started || !els.bootScreen) return;
+    started = true;
+    els.bootScreen.classList.add('is-leaving');
+    setTimeout(() => {
+      if (els.bootScreen) els.bootScreen.hidden = true;
+    }, 340);
+  };
+  // Paint first live frame if foregrounded, with guaranteed 60ms fallback for throttled/background tabs
+  requestAnimationFrame(() => requestAnimationFrame(startFade));
+  setTimeout(startFade, 60);
 }
 
 if (els.bootRetryBtn) {

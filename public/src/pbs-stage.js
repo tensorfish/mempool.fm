@@ -368,6 +368,12 @@ export function createMempoolStage(canvas, callbacks = {}) {
   let touchSlideTimer = 0;
   let touchGlideTimer = 0;
   let touchGesture = null;
+  let canvasRect = canvas.getBoundingClientRect();
+  let pendingPointerMove = null;
+
+  function refreshCanvasRect() {
+    canvasRect = canvas.getBoundingClientRect();
+  }
 
   function resize() {
     dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -375,8 +381,11 @@ export function createMempoolStage(canvas, callbacks = {}) {
     height = Math.max(420, canvas.clientHeight || window.innerHeight || 800);
     canvas.width = Math.round(width * dpr);
     canvas.height = Math.round(height * dpr);
+    refreshCanvasRect();
 
+    world.dpr = dpr;
     world.rebuildLayout(width, height, false);
+    world.invalidateBackdrop();
     paperPattern = createPaperPattern(ctx, getActiveThemeName());
     hero.x = clamp(hero.x, 30, Math.max(100, (world.isMobile ? width : world.splitX) - 30));
     if (hero.grounded && !hero.activePlatform) {
@@ -1404,15 +1413,50 @@ export function createMempoolStage(canvas, callbacks = {}) {
   let lastTs = 0;
   let elapsedTime = 0;
   let destroyed = false;
+  let avgWorkMs = 0;
+  let smoothedFps = 60;
+
+  function processPendingPointerMove() {
+    if (!pendingPointerMove) return;
+    const ev = pendingPointerMove;
+    pendingPointerMove = null;
+
+    const pt = {
+      x: ev.clientX - canvasRect.left,
+      y: ev.clientY - canvasRect.top,
+    };
+    world.pointer = { x: pt.x, y: pt.y, inside: true };
+
+    const hit = world.pickEntity(pt.x, pt.y, txPenguins, builderPenguins, 6);
+    world.hoveredEntity = hit;
+    const overHero = !hit && hero.hitTest(pt.x, pt.y, 10);
+    const nextCursor = hit || overHero ? 'pointer' : 'default';
+    if (canvas.style.cursor !== nextCursor) {
+      canvas.style.cursor = nextCursor;
+    }
+
+    if (callbacks.onHoverEntity) {
+      callbacks.onHoverEntity(hit, hit ? { x: ev.clientX, y: ev.clientY } : null);
+    }
+  }
 
   function frame(ts) {
     if (destroyed) return;
     rafId = requestAnimationFrame(frame);
 
+    const workStart = performance.now();
     if (!lastTs) lastTs = ts;
-    const dt = Math.min(0.05, Math.max(0.001, (ts - lastTs) / 1000));
+    const rawDt = Math.max(0.001, (ts - lastTs) / 1000);
+    const dt = Math.min(0.05, rawDt);
     lastTs = ts;
     elapsedTime += dt;
+    if (rawDt > 0.002 && rawDt < 0.25) {
+      const instFps = 1 / rawDt;
+      smoothedFps = smoothedFps * 0.9 + instFps * 0.1;
+    }
+
+    // 0. Coalesced pointer hover hit-testing (at most once per rAF frame)
+    processPendingPointerMove();
 
     // 1. Update 5-Beat Synchronous Foundry, Foreman AI, World Springs, and All Penguins
     updateSynchronousBeats(dt);
@@ -1453,7 +1497,7 @@ export function createMempoolStage(canvas, callbacks = {}) {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
     // Back mural, reeds, builder mounds, candidate blocks, 3-stage synchronous PBS foundry
-    world.drawBack(ctx, paperPattern, elapsedTime);
+    world.drawBack(ctx, paperPattern, elapsedTime, dpr);
 
     // Builder penguins perched on their quarry mounds
     for (const bp of builderPenguins) {
@@ -1504,6 +1548,9 @@ export function createMempoolStage(canvas, callbacks = {}) {
     world.drawFront(ctx, elapsedTime);
 
     ctx.restore();
+
+    const workMs = performance.now() - workStart;
+    avgWorkMs = avgWorkMs ? avgWorkMs * 0.9 + workMs * 0.1 : workMs;
   }
 
   rafId = requestAnimationFrame(frame);
@@ -1556,33 +1603,28 @@ export function createMempoolStage(canvas, callbacks = {}) {
   }
 
   function getCanvasCoords(e) {
-    const rect = canvas.getBoundingClientRect();
-    return { x: e.clientX - rect.left, y: e.clientY - rect.top };
+    return { x: e.clientX - canvasRect.left, y: e.clientY - canvasRect.top };
   }
 
   function onPointerMove(e) {
     if (e.pointerType === 'touch') {
+      pendingPointerMove = null;
       if (world.hoveredEntity) {
         world.hoveredEntity = null;
         if (callbacks.onHoverEntity) callbacks.onHoverEntity(null, null);
       }
       return;
     }
-
-    const pt = getCanvasCoords(e);
-    world.pointer = { x: pt.x, y: pt.y, inside: true };
-
-    const hit = world.pickEntity(pt.x, pt.y, txPenguins, builderPenguins, 6);
-    world.hoveredEntity = hit;
-    const overHero = !hit && hero.hitTest(pt.x, pt.y, 10);
-    canvas.style.cursor = hit || overHero ? 'pointer' : 'default';
-
-    if (callbacks.onHoverEntity) {
-      callbacks.onHoverEntity(hit, hit ? { x: e.clientX, y: e.clientY } : null);
-    }
+    // Coalesce high-frequency mouse/trackpad pointermove events to 1 hit-test per rAF frame
+    pendingPointerMove = {
+      clientX: e.clientX,
+      clientY: e.clientY,
+      pointerType: e.pointerType,
+    };
   }
 
   function onPointerLeave() {
+    pendingPointerMove = null;
     world.pointer.inside = false;
     world.hoveredEntity = null;
     canvas.style.cursor = 'default';
@@ -1615,15 +1657,21 @@ export function createMempoolStage(canvas, callbacks = {}) {
       return;
     }
 
-    // 2. Petting / tapping Foreman Penguin chirps + waves paddle + cascades nearby mempool penguins!
+    // 2. Petting / tapping Foreman Penguin chirps + waves paddle + hops nearby penguins (capped to 2 closest chirp blooms!)
     if (hero.hitTest(pt.x, pt.y, isTouch ? 18 : 14)) {
       triggerHeroChirp();
       hero.triggerForemanWave('PEEP!', getActiveTheme().ochre, 1.15);
+      const nearby = [];
       for (const p of txPenguins) {
-        if (Math.hypot(p.x - hero.x, p.y - hero.y) < 160) {
+        const dist = Math.hypot(p.x - hero.x, p.y - hero.y);
+        if (dist < 160) {
           p.triggerHop(0.45, null, null);
-          p.triggerChirp(world, null);
+          nearby.push({ p, dist });
         }
+      }
+      nearby.sort((a, b) => a.dist - b.dist);
+      for (let i = 0; i < Math.min(2, nearby.length); i++) {
+        nearby[i].p.triggerChirp(world, null);
       }
       return;
     }
@@ -1697,6 +1745,7 @@ export function createMempoolStage(canvas, callbacks = {}) {
   }
 
   window.addEventListener('resize', resize);
+  window.addEventListener('scroll', refreshCanvasRect, { passive: true });
   window.addEventListener('orientationchange', onOrientationChange);
   window.addEventListener('keydown', onKeyDown);
   window.addEventListener('keyup', onKeyUp);
@@ -1836,6 +1885,7 @@ export function createMempoolStage(canvas, callbacks = {}) {
     setTheme(name) {
       setActiveTheme(name);
       paperPattern = createPaperPattern(ctx, getActiveThemeName());
+      world.invalidateBackdrop();
       syncBuilderPenguinsToMounds();
     },
 
@@ -1942,6 +1992,8 @@ export function createMempoolStage(canvas, callbacks = {}) {
         bidEnvelopeCount: world.bidEnvelopes.length,
         audioEnabled: audio.isEnabled(),
         blockSoundEnabled: audio.isBlockSoundEnabled(),
+        avgWorkMs: Number(avgWorkMs.toFixed(2)),
+        fps: Math.round(smoothedFps),
       };
     },
 
@@ -1949,6 +2001,7 @@ export function createMempoolStage(canvas, callbacks = {}) {
       destroyed = true;
       cancelAnimationFrame(rafId);
       window.removeEventListener('resize', resize);
+      window.removeEventListener('scroll', refreshCanvasRect);
       window.removeEventListener('orientationchange', onOrientationChange);
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);

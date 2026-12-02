@@ -44,7 +44,7 @@ function shortHash(hash, head = 8, tail = 6) {
   return `${s.slice(0, head)}…${s.slice(-tail)}`;
 }
 
-// Deterministic SVG barcode strip generated from any hash / seed string
+// Deterministic single-path SVG barcode strip generated from any hash / seed string
 function renderBarcodeSvg(seed, serialLeft, serialRight) {
   const str = String(seed || '0xmempoolfm');
   let h = 2166136261;
@@ -52,7 +52,7 @@ function renderBarcodeSvg(seed, serialLeft, serialRight) {
     h ^= str.charCodeAt(i);
     h = Math.imul(h, 16777619);
   }
-  const bars = [];
+  const segs = [];
   let x = 0;
   const totalW = 340;
   while (x < totalW - 4) {
@@ -64,7 +64,7 @@ function renderBarcodeSvg(seed, serialLeft, serialRight) {
     const gapW = 1 + ((u >>> 3) % 3);
     const tall = (u & 7) !== 0 ? 18 : 13;
     if (x + barW <= totalW) {
-      bars.push(`<rect x="${x}" y="0" width="${barW}" height="${tall}" fill="currentColor" />`);
+      segs.push(`M${x},0h${barW}v${tall}h-${barW}Z`);
     }
     x += barW + gapW;
   }
@@ -72,7 +72,7 @@ function renderBarcodeSvg(seed, serialLeft, serialRight) {
   return `
     <div class="ticket-barcode">
       <svg class="barcode-svg" viewBox="0 0 ${totalW} 18" preserveAspectRatio="none" aria-hidden="true">
-        ${bars.join('')}
+        <path d="${segs.join('')}" fill="currentColor" />
       </svg>
       <div class="barcode-serial">
         <span>${escapeHtml(serialLeft)}</span>

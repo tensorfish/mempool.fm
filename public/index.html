@@ -28,6 +28,26 @@
     <script type="application/ld+json">
       {"@context":"https://schema.org","@type":"WebSite","name":"Mempool.fm","url":"https://mempool.fm/","description":"Live Ethereum mempool and MEV-Boost visualizer"}
     </script>
+    <script>
+      (function () {
+        var colors = {
+          paper: '#F3EEE0',
+          blueprint: '#0E213A',
+          matcha: '#E9EFE2',
+          terracotta: '#F4E9D7',
+          obsidian: '#141518',
+          plum: '#1B1222'
+        };
+        try {
+          var saved = localStorage.getItem('mempool-theme');
+          if (saved && colors[saved]) {
+            document.documentElement.dataset.theme = saved;
+            var meta = document.querySelector('meta[name="theme-color"]');
+            if (meta) meta.setAttribute('content', colors[saved]);
+          }
+        } catch (e) {}
+      })();
+    </script>
     <link rel="stylesheet" href="./styles.css" />
     <!-- Google tag (gtag.js) -->
     <script async src="https://www.googletagmanager.com/gtm.js?id=GTM-KBVSJM2N"></script>
@@ -200,13 +220,56 @@
             <span class="hdr-glyph" aria-hidden="true">♪</span>
             <span class="ctrl-label">AUDIO</span>
           </button>
-          <button type="button" class="hdr-btn" id="btn-theme" aria-pressed="false" title="Switch Cotton Paper / Cyanotype Blueprint theme">
+          <button
+            type="button"
+            class="hdr-btn"
+            id="btn-theme"
+            aria-haspopup="menu"
+            aria-expanded="false"
+            aria-controls="theme-menu"
+            title="Select archival color theme"
+          >
             <span class="hdr-glyph" aria-hidden="true">◐</span>
             <span class="ctrl-label" id="state-theme">PAPER</span>
           </button>
         </div>
       </div>
     </header>
+
+    <!-- Archival Theme Swatch Popover Menu -->
+    <div id="theme-menu" class="theme-menu" role="menu" aria-label="Color theme" hidden>
+      <div class="theme-menu-head">ARCHIVAL PALETTE</div>
+      <button type="button" class="theme-option is-active" role="menuitemradio" aria-checked="true" data-theme-pick="paper">
+        <span class="theme-chip" style="--chip-bg:#F3EEE0;--chip-accent:#E4BC30;--chip-ink:#1C1B1A" aria-hidden="true"></span>
+        <span class="theme-option-name">COTTON PAPER</span>
+        <span class="theme-check" aria-hidden="true">✓</span>
+      </button>
+      <button type="button" class="theme-option" role="menuitemradio" aria-checked="false" data-theme-pick="blueprint">
+        <span class="theme-chip" style="--chip-bg:#0E213A;--chip-accent:#E8C44A;--chip-ink:#F3EDE0" aria-hidden="true"></span>
+        <span class="theme-option-name">CYANOTYPE</span>
+        <span class="theme-check" aria-hidden="true">✓</span>
+      </button>
+      <button type="button" class="theme-option" role="menuitemradio" aria-checked="false" data-theme-pick="matcha">
+        <span class="theme-chip" style="--chip-bg:#E9EFE2;--chip-accent:#D9532F;--chip-ink:#16241B" aria-hidden="true"></span>
+        <span class="theme-option-name">KYOTO WASHI</span>
+        <span class="theme-check" aria-hidden="true">✓</span>
+      </button>
+      <button type="button" class="theme-option" role="menuitemradio" aria-checked="false" data-theme-pick="terracotta">
+        <span class="theme-chip" style="--chip-bg:#F4E9D7;--chip-accent:#C84B28;--chip-ink:#261A14" aria-hidden="true"></span>
+        <span class="theme-option-name">FLEXOKI LINEN</span>
+        <span class="theme-check" aria-hidden="true">✓</span>
+      </button>
+      <button type="button" class="theme-option" role="menuitemradio" aria-checked="false" data-theme-pick="obsidian">
+        <span class="theme-chip" style="--chip-bg:#141518;--chip-accent:#C4EC42;--chip-ink:#EFECE2" aria-hidden="true"></span>
+        <span class="theme-option-name">MARATHON HUD</span>
+        <span class="theme-check" aria-hidden="true">✓</span>
+      </button>
+      <button type="button" class="theme-option" role="menuitemradio" aria-checked="false" data-theme-pick="plum">
+        <span class="theme-chip" style="--chip-bg:#1B1222;--chip-accent:#E8C04A;--chip-ink:#F5ECD7" aria-hidden="true"></span>
+        <span class="theme-option-name">VELVET GOLD</span>
+        <span class="theme-check" aria-hidden="true">✓</span>
+      </button>
+    </div>
 
     <!-- Compact 7-Pill Live Tx Taxonomy Strip -->
     <nav id="tx-filter-bar" class="tx-filter-bar" aria-label="Spotlight mempool transactions by type">

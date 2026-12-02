@@ -7,8 +7,9 @@
 html[data-theme="paper"] {
   --bg: #F3EEE0;
   --bg-elev: #EFE8D5;
-  --bg-surface: rgba(243, 238, 224, 0.90);
-  --bg-surface-strong: rgba(243, 238, 224, 0.96);
+  --bg-panel: #F5F0E3;
+  --bg-surface: rgba(243, 238, 224, 0.94);
+  --bg-surface-strong: #F5F0E3;
   --ink: #1C1B1A;
   --ink-soft: rgba(28, 27, 26, 0.74);
   --ink-muted: rgba(28, 27, 26, 0.56);
@@ -17,7 +18,7 @@ html[data-theme="paper"] {
   --rule-strong: rgba(28, 27, 26, 0.78);
 
   /* 3-tier tactile contrast */
-  --btn-bg: rgba(243, 238, 224, 0.90);
+  --btn-bg: rgba(243, 238, 224, 0.94);
   --btn-hover: #EFE4C4;
   --btn-active-bg: #3E1C36;
   --btn-active-fg: #F3EEE0;
@@ -49,8 +50,9 @@ html[data-theme="paper"] {
 html[data-theme="blueprint"] {
   --bg: #0E213A;
   --bg-elev: #132B4A;
-  --bg-surface: rgba(14, 33, 58, 0.90);
-  --bg-surface-strong: rgba(14, 33, 58, 0.96);
+  --bg-panel: #102440;
+  --bg-surface: rgba(14, 33, 58, 0.95);
+  --bg-surface-strong: #102440;
   --ink: #F3EDE0;
   --ink-soft: rgba(243, 237, 224, 0.80);
   --ink-muted: rgba(243, 237, 224, 0.58);
@@ -59,7 +61,7 @@ html[data-theme="blueprint"] {
   --rule-strong: rgba(243, 237, 224, 0.72);
 
   /* 3-tier tactile contrast — blueprint */
-  --btn-bg: rgba(14, 33, 58, 0.90);
+  --btn-bg: rgba(14, 33, 58, 0.94);
   --btn-hover: #183459;
   --btn-active-bg: #E8C44A;
   --btn-active-fg: #0E213A;
@@ -83,6 +85,166 @@ html[data-theme="blueprint"] {
   --tx-blob: #3AA6D8;
   --tx-mev: #F0784B;
   --tx-whale: #F0C94C;
+}
+
+html[data-theme="matcha"] {
+  --bg: #E9EFE2;
+  --bg-elev: #DFE7D6;
+  --bg-panel: #ECF1E6;
+  --bg-surface: rgba(233, 239, 226, 0.95);
+  --bg-surface-strong: #ECF1E6;
+  --ink: #16241B;
+  --ink-soft: rgba(22, 36, 27, 0.76);
+  --ink-muted: rgba(22, 36, 27, 0.56);
+  --ink-faint: rgba(22, 36, 27, 0.14);
+  --rule: rgba(22, 36, 27, 0.34);
+  --rule-strong: rgba(22, 36, 27, 0.76);
+
+  /* 3-tier tactile contrast — Kyoto Washi */
+  --btn-bg: rgba(233, 239, 226, 0.94);
+  --btn-hover: #D4E0C8;
+  --btn-active-bg: #16241B;
+  --btn-active-fg: #E9EFE2;
+  --btn-active-border: #16241B;
+
+  /* Washi pigments */
+  --ochre: #C9A42C;
+  --tangerine: #D9532F;
+  --plum: #5B2B49;
+  --cobalt: #25537A;
+  --verdigris: #247252;
+  --vermilion: #C73E26;
+  --notch-cut: #E9EFE2;
+
+  /* Tx taxonomy pigments (matcha) */
+  --tx-poison: #C73E26;
+  --tx-swap: #25537A;
+  --tx-exchange: #B88F1D;
+  --tx-approval: #5B2B49;
+  --tx-token: #247252;
+  --tx-blob: #2B6D7E;
+  --tx-mev: #D9532F;
+  --tx-whale: #16241B;
+}
+
+html[data-theme="terracotta"] {
+  --bg: #F4E9D7;
+  --bg-elev: #ECDCBF;
+  --bg-panel: #F6ECDC;
+  --bg-surface: rgba(244, 233, 215, 0.95);
+  --bg-surface-strong: #F6ECDC;
+  --ink: #261A14;
+  --ink-soft: rgba(38, 26, 20, 0.76);
+  --ink-muted: rgba(38, 26, 20, 0.56);
+  --ink-faint: rgba(38, 26, 20, 0.14);
+  --rule: rgba(38, 26, 20, 0.34);
+  --rule-strong: rgba(38, 26, 20, 0.78);
+
+  /* 3-tier tactile contrast — Flexoki Linen */
+  --btn-bg: rgba(244, 233, 215, 0.94);
+  --btn-hover: #E7D1B2;
+  --btn-active-bg: #6A2541;
+  --btn-active-fg: #F4E9D7;
+  --btn-active-border: #6A2541;
+
+  /* Tuscan terracotta pigments */
+  --ochre: #D6981E;
+  --tangerine: #C84B28;
+  --plum: #6A2541;
+  --cobalt: #1D6F6E;
+  --verdigris: #3A7A4C;
+  --vermilion: #C43824;
+  --notch-cut: #F4E9D7;
+
+  /* Tx taxonomy pigments (terracotta) */
+  --tx-poison: #C43824;
+  --tx-swap: #1D6F6E;
+  --tx-exchange: #C78916;
+  --tx-approval: #6A2541;
+  --tx-token: #3A7A4C;
+  --tx-blob: #266A78;
+  --tx-mev: #C84B28;
+  --tx-whale: #6A2541;
+}
+
+html[data-theme="obsidian"] {
+  --bg: #141518;
+  --bg-elev: #1B1D22;
+  --bg-panel: #17191D;
+  --bg-surface: rgba(20, 21, 24, 0.96);
+  --bg-surface-strong: #17191D;
+  --ink: #EFECE2;
+  --ink-soft: rgba(239, 236, 226, 0.80);
+  --ink-muted: rgba(239, 236, 226, 0.56);
+  --ink-faint: rgba(239, 236, 226, 0.12);
+  --rule: rgba(239, 236, 226, 0.26);
+  --rule-strong: rgba(239, 236, 226, 0.68);
+
+  /* 3-tier tactile contrast — Marathon HUD */
+  --btn-bg: rgba(27, 29, 34, 0.96);
+  --btn-hover: #262930;
+  --btn-active-bg: #C4EC42;
+  --btn-active-fg: #141518;
+  --btn-active-border: #C4EC42;
+
+  /* Neo-Industrial Marathon signal pigments */
+  --ochre: #C4EC42;
+  --tangerine: #FF5E3A;
+  --plum: #FF5E99;
+  --cobalt: #4CC9F0;
+  --verdigris: #46D39A;
+  --vermilion: #FF5247;
+  --notch-cut: #141518;
+
+  /* Tx taxonomy pigments (obsidian) */
+  --tx-poison: #FF5247;
+  --tx-swap: #4CC9F0;
+  --tx-exchange: #E8B838;
+  --tx-approval: #FF5E99;
+  --tx-token: #46D39A;
+  --tx-blob: #4CC9F0;
+  --tx-mev: #FF5E3A;
+  --tx-whale: #C4EC42;
+}
+
+html[data-theme="plum"] {
+  --bg: #1B1222;
+  --bg-elev: #24182E;
+  --bg-panel: #201529;
+  --bg-surface: rgba(27, 18, 34, 0.96);
+  --bg-surface-strong: #201529;
+  --ink: #F5ECD7;
+  --ink-soft: rgba(245, 236, 215, 0.80);
+  --ink-muted: rgba(245, 236, 215, 0.58);
+  --ink-faint: rgba(245, 236, 215, 0.13);
+  --rule: rgba(245, 236, 215, 0.28);
+  --rule-strong: rgba(245, 236, 215, 0.70);
+
+  /* 3-tier tactile contrast — Velvet Gold */
+  --btn-bg: rgba(36, 24, 46, 0.96);
+  --btn-hover: #332242;
+  --btn-active-bg: #E8C04A;
+  --btn-active-fg: #1B1222;
+  --btn-active-border: #E8C04A;
+
+  /* Aubergine & gold leaf pigments */
+  --ochre: #E8C04A;
+  --tangerine: #E86F68;
+  --plum: #C780D8;
+  --cobalt: #7AA6E8;
+  --verdigris: #5EC4A0;
+  --vermilion: #F0645E;
+  --notch-cut: #1B1222;
+
+  /* Tx taxonomy pigments (plum) */
+  --tx-poison: #F0645E;
+  --tx-swap: #7AA6E8;
+  --tx-exchange: #E8C04A;
+  --tx-approval: #C780D8;
+  --tx-token: #5EC4A0;
+  --tx-blob: #7AA6E8;
+  --tx-mev: #E86F68;
+  --tx-whale: #E8C04A;
 }
 
 *,
@@ -425,8 +587,6 @@ input {
   gap: 14px;
   padding: 0 14px;
   background: var(--bg-surface);
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
   border-bottom: 1px solid var(--rule-strong);
   z-index: 20;
   pointer-events: auto;
@@ -618,21 +778,25 @@ input {
   top: 0;
   bottom: 0;
   left: 0;
-  width: 0%;
+  width: 100%;
   background: var(--ochre);
   opacity: 0.85;
-  transition: width 60ms linear;
+  transform-origin: left center;
+  transform: scaleX(0);
+  will-change: transform;
+  transition: transform 65ms linear;
 }
 
 .vernier-head {
   position: absolute;
   top: -2px;
   bottom: -2px;
-  left: 0%;
+  left: 0;
   width: 2px;
   background: var(--ink);
-  transform: translateX(-1px);
-  transition: left 60ms linear;
+  transform: translate3d(-1px, 0, 0);
+  will-change: transform;
+  transition: transform 65ms linear;
 }
 
 .vernier-tick {
@@ -748,7 +912,7 @@ input {
   border: 1px solid var(--rule-strong);
   cursor: pointer;
   white-space: nowrap;
-  transition: background-color 100ms ease, color 100ms ease, border-color 100ms ease, transform 60ms ease;
+  transition: transform 60ms ease;
 }
 
 .hdr-btn:hover {
@@ -799,12 +963,10 @@ input {
   line-height: 1.1;
   color: var(--ink);
   background: var(--bg-surface);
-  backdrop-filter: blur(5px);
-  -webkit-backdrop-filter: blur(5px);
   border: 1px solid var(--rule);
   cursor: pointer;
   white-space: nowrap;
-  transition: background-color 100ms ease, color 100ms ease, border-color 100ms ease, transform 60ms ease;
+  transition: transform 60ms ease;
 }
 
 .tx-filter-pill:hover {
@@ -880,13 +1042,15 @@ input {
   min-width: 184px;
   max-width: 272px;
   padding: 7px 9px;
-  background: var(--bg-surface-strong);
+  background: var(--bg-panel);
   border: 1px solid var(--rule-strong);
   color: var(--ink);
   font-size: 10px;
   line-height: 1.4;
   z-index: 35;
   pointer-events: none;
+  contain: layout style paint;
+  will-change: transform;
 }
 
 .loupe::before,
@@ -1007,14 +1171,13 @@ input {
   z-index: 30;
   display: flex;
   flex-direction: column;
-  background: var(--bg-surface-strong);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
+  background: var(--bg-panel);
   border: 1.25px solid var(--rule-strong);
   color: var(--ink);
   pointer-events: auto;
   overflow: hidden;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.14);
+  contain: layout style paint;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.14);
   animation: ticket-enter 140ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
@@ -1338,7 +1501,9 @@ input {
   border-bottom: 1.5px solid var(--vermilion);
 }
 
-html[data-theme="blueprint"] .nibble-match {
+html[data-theme="blueprint"] .nibble-match,
+html[data-theme="obsidian"] .nibble-match,
+html[data-theme="plum"] .nibble-match {
   background: rgba(242, 95, 92, 0.26);
   color: #FF8C89;
 }
@@ -1778,6 +1943,94 @@ html[data-theme="blueprint"] .nibble-match {
 }
 
 /* ==========================================================================
+   ARCHIVAL THEME SWATCH POPOVER MENU
+   ========================================================================== */
+
+.theme-menu {
+  position: fixed;
+  top: calc(var(--hud-h) + 6px);
+  right: 14px;
+  width: 184px;
+  background: var(--bg-panel);
+  border: 1px solid var(--rule-strong);
+  color: var(--ink);
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  pointer-events: auto;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.14);
+}
+
+.theme-menu-head {
+  padding: 5px 9px;
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: var(--ink-muted);
+  background: var(--bg-elev);
+  border-bottom: 1px solid var(--rule);
+}
+
+.theme-option {
+  appearance: none;
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 9px;
+  border: none;
+  border-bottom: 1px solid var(--ink-faint);
+  background: transparent;
+  color: var(--ink);
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-align: left;
+  cursor: pointer;
+}
+
+.theme-option:last-child {
+  border-bottom: none;
+}
+
+.theme-option:hover {
+  background: var(--btn-hover);
+}
+
+.theme-option.is-active {
+  background: var(--btn-active-bg);
+  color: var(--btn-active-fg);
+}
+
+.theme-chip {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  border: 1px solid var(--chip-ink, var(--ink));
+  background: linear-gradient(135deg, var(--chip-bg) 52%, var(--chip-accent) 52%);
+}
+
+.theme-option.is-active .theme-chip {
+  border-color: var(--btn-active-fg);
+}
+
+.theme-option-name {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.theme-check {
+  font-size: 10px;
+  opacity: 0;
+}
+
+.theme-option.is-active .theme-check {
+  opacity: 1;
+}
+
+/* ==========================================================================
    MOBILE & PORTRAIT ARCHITECTURE (< 860px)
    Ultra-compact 62px 2-row header, 7-pill swipe strip, bottom-sheet drawer.
    ========================================================================== */
@@ -1785,8 +2038,17 @@ html[data-theme="blueprint"] .nibble-match {
 @media (max-width: 859px) {
   :root,
   html[data-theme="paper"],
-  html[data-theme="blueprint"] {
+  html[data-theme="blueprint"],
+  html[data-theme="matcha"],
+  html[data-theme="terracotta"],
+  html[data-theme="obsidian"],
+  html[data-theme="plum"] {
     --hud-h: 62px;
+  }
+
+  .theme-menu {
+    top: calc(var(--hud-h) + env(safe-area-inset-top) + 4px);
+    right: 8px;
   }
 
   .hud-top {
@@ -1955,20 +2217,20 @@ html[data-theme="blueprint"] .nibble-match {
     flex-shrink: 0;
   }
 
-  /* Mobile Drawer Scrim Backdrop */
+  /* Mobile Drawer Scrim Backdrop (zero GPU blur for instant tap response) */
   .drawer-backdrop {
     display: block;
     position: fixed;
     inset: 0;
     z-index: 34;
     background: rgba(28, 27, 26, 0.36);
-    backdrop-filter: blur(2px);
-    -webkit-backdrop-filter: blur(2px);
     pointer-events: auto;
   }
 
-  html[data-theme="blueprint"] .drawer-backdrop {
-    background: rgba(4, 11, 22, 0.56);
+  html[data-theme="blueprint"] .drawer-backdrop,
+  html[data-theme="obsidian"] .drawer-backdrop,
+  html[data-theme="plum"] .drawer-backdrop {
+    background: rgba(4, 11, 22, 0.58);
   }
 
   /* Marathon Boarding-Pass Bottom Sheet */
