@@ -323,24 +323,43 @@ export class PenguinActor {
   }
 
   triggerHop(strength = 1, world = null, audio = null, flipDir = null) {
-    // Ensure enough airtime for a clean, buoyant 360° inflatable-penguin flip
-    const effStrength = clamp(strength, 0.68, 1.35);
-    const jumpVy = -450 * effStrength;
-    const gravity = this.role === 'hero' ? 1240 : this.role === 'builder' ? 1150 : 1100;
-    const hangTime = (2 * Math.abs(jumpVy)) / gravity;
+    const doFlip = flipDir === 1 || flipDir === -1 || flipDir === 'auto';
+    if (doFlip) {
+      // Ensure enough airtime for a clean, buoyant 360° inflatable-penguin flip
+      const effStrength = clamp(strength, 0.72, 1.35);
+      const jumpVy = -450 * effStrength;
+      const gravity = this.role === 'hero' ? 1240 : this.role === 'builder' ? 1150 : 1100;
+      const hangTime = (2 * Math.abs(jumpVy)) / gravity;
 
+      this.shadowY = this.activePlatform ? this.activePlatform.y : (this.groundFloorY ?? this.y);
+      this.vy = jumpVy;
+      this.grounded = false;
+      this.coyoteTimer = 0;
+      this.scaleX = 0.82;
+      this.scaleY = 1.21;
+      this.kineticTimer = Math.max(this.kineticTimer, 0.48);
+      this.startFlip(flipDir === 'auto' ? null : flipDir, hangTime * 0.80);
+      if (audio) audio.flap(true);
+      if (world) {
+        const theme = getActiveTheme();
+        world.spawnDust(this.x, this.y, this.vx, 5, theme.umber);
+      }
+      return;
+    }
+
+    // Standard cute hop (no flip)
     this.shadowY = this.activePlatform ? this.activePlatform.y : (this.groundFloorY ?? this.y);
-    this.vy = jumpVy;
+    this.vy = -380 * strength;
     this.grounded = false;
     this.coyoteTimer = 0;
-    this.scaleX = 0.82;
-    this.scaleY = 1.21;
-    this.kineticTimer = Math.max(this.kineticTimer, 0.48);
-    this.startFlip(flipDir, hangTime * 0.80);
+    this.scaleX = 0.87;
+    this.scaleY = 1.15;
+    this.washVelY += 70 * strength;
+    this.kineticTimer = Math.max(this.kineticTimer, 0.38);
     if (audio) audio.flap(true);
     if (world) {
       const theme = getActiveTheme();
-      world.spawnDust(this.x, this.y, this.vx, 5, theme.umber);
+      world.spawnDust(this.x, this.y, this.vx, 4, theme.umber);
     }
   }
 
@@ -446,7 +465,11 @@ export class PenguinActor {
     if (this.dropThroughTimer > 0) this.dropThroughTimer = Math.max(0, this.dropThroughTimer - dt);
 
     if (this.jumpBuffer > 0 && this.coyoteTimer > 0) {
-      const jumpVy = -545;
+      const forwardSpeed = this.vx * this.facing;
+      const isRunning = Math.abs(this.vx) > 60;
+      // Keep acrobatic 360° flips rare & special (~22% standing backflip, ~35% running frontflip)
+      const doFlip = Math.random() < (isRunning ? 0.35 : 0.22);
+      const jumpVy = doFlip ? -545 : -515;
       const hangTime = (2 * Math.abs(jumpVy)) / 1240;
       this.shadowY = this.activePlatform ? this.activePlatform.y : world.groundY;
       this.vy = jumpVy;
@@ -455,15 +478,17 @@ export class PenguinActor {
       this.coyoteTimer = 0;
       this.jumpBuffer = 0;
       this.isSliding = false;
-      this.scaleX = 0.82;
-      this.scaleY = 1.22;
-      this.kineticTimer = 0.52;
-      // Running jump -> crisp tucked frontflip; standing jump -> explosive standing backflip!
-      const forwardSpeed = this.vx * this.facing;
-      const dir = Math.abs(this.vx) > 45 ? (forwardSpeed >= 0 ? 1 : -1) : -1;
-      this.startFlip(dir, hangTime * 0.74);
+      this.scaleX = doFlip ? 0.82 : 0.86;
+      this.scaleY = doFlip ? 1.22 : 1.16;
+      this.kineticTimer = doFlip ? 0.52 : 0.4;
+      if (doFlip) {
+        const dir = isRunning ? (forwardSpeed >= 0 ? 1 : -1) : -1;
+        this.startFlip(dir, hangTime * 0.74);
+      } else {
+        this.washVelY += 80;
+      }
       if (audio) audio.flap(true);
-      if (world) world.spawnDust(this.x, this.y, this.vx, 6, theme.umber);
+      if (world) world.spawnDust(this.x, this.y, this.vx, doFlip ? 6 : 5, theme.umber);
     }
 
     // Allow holding Jump to flap-glide smoothly once the 360° flip opens out!
@@ -632,19 +657,22 @@ export class PenguinActor {
         }
       }
 
-      // SWAP penguins briskly frontflip-hop through the reeds!
+      // SWAP penguins briskly hop through the reeds (with a rare 12% tucked frontflip!)
       if (isSwap && this.grounded && Math.abs(this.vx) > 40) {
         this.hopCooldown -= dt;
         if (this.hopCooldown <= 0) {
-          const jumpVy = -355 - Math.random() * 55;
-          const hangTime = (2 * Math.abs(jumpVy)) / 1100;
+          const doFlip = Math.random() < 0.12;
+          const jumpVy = doFlip ? (-360 - Math.random() * 50) : (-255 - Math.random() * 55);
           this.shadowY = this.groundFloorY ?? world.groundY;
           this.vy = jumpVy;
           this.grounded = false;
-          this.scaleX = 0.83;
-          this.scaleY = 1.19;
-          this.startFlip(1, hangTime * 0.80);
-          this.hopCooldown = 0.95 + Math.random() * 1.05;
+          this.scaleX = doFlip ? 0.83 : 0.88;
+          this.scaleY = doFlip ? 1.19 : 1.14;
+          if (doFlip) {
+            const hangTime = (2 * Math.abs(jumpVy)) / 1100;
+            this.startFlip(1, hangTime * 0.80);
+          }
+          this.hopCooldown = 0.85 + Math.random() * 0.95;
         }
       }
 
@@ -665,15 +693,16 @@ export class PenguinActor {
       this.x += this.vx * dt;
       this.y += this.vy * dt;
 
-      // Let hopping tx penguins occasionally bounce-flip off user-placed sandbox mounds!
+      // Let hopping tx penguins occasionally bounce off user-placed sandbox mounds (rare flip!)
       if (this.vy > 0 && world && world.platforms) {
         for (const p of world.platforms) {
           const hw = p.width * 0.45;
           if (this.x >= p.x - hw && this.x <= p.x + hw && prevY <= p.y + 8 && this.y >= p.y) {
+            const doFlip = Math.random() < 0.28;
             this.y = p.y;
-            this.vy = -340;
-            this.startFlip(1, 0.50);
-            world.nudgePlatform(p, 0.65);
+            this.vy = doFlip ? -340 : -220;
+            if (doFlip) this.startFlip(1, 0.50);
+            world.nudgePlatform(p, doFlip ? 0.65 : 0.55);
             break;
           }
         }

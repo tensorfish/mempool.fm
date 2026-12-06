@@ -302,6 +302,8 @@ export function createMempoolStage(canvas, callbacks = {}) {
   let nextSlotLanded = false;
   let chainCommitted = false;
   let cycleWinBlock = null;
+  let proposerFlipThisCycle = false;
+  let crewBackflipThisCycle = false;
 
   function resetCycleFlags() {
     lastLeaderName = null;
@@ -318,6 +320,9 @@ export function createMempoolStage(canvas, callbacks = {}) {
     foremanCheerTriggered = false;
     foremanSlideTimer = 0;
     cycleWinBlock = null;
+    // Keep crew flips rare & special (~1 in 4-5 blocks)
+    proposerFlipThisCycle = Math.random() < 0.22;
+    crewBackflipThisCycle = Math.random() < 0.18;
     chainShiftProgress = 0;
     world.deliveringBlock = null;
     world.anvilBlock = null;
@@ -859,7 +864,7 @@ export function createMempoolStage(canvas, callbacks = {}) {
       const leadCol = getBuilderColor(frontierLeaderColorIdx);
       if (moundIdx !== -1 && builderPenguins[moundIdx]) {
         const bp = builderPenguins[moundIdx];
-        bp.triggerHop(0.84, world, null, -1);
+        bp.triggerHop(0.50, world, null);
         bp.triggerChirp(world, null, leadCol);
         bp.flashBidPaddle(1.05);
       }
@@ -867,7 +872,7 @@ export function createMempoolStage(canvas, callbacks = {}) {
         const m = world.builderMounds[moundIdx];
         const qRight = world.isMobile ? width : world.splitX;
         hero.targetX = clamp(m.x, 38, qRight - 38);
-        hero.triggerHop(0.82, world, null, -1);
+        hero.triggerHop(0.48, null, null);
         hero.triggerForemanWave('LEAD ↑', leadCol, 1.35);
         foremanState = 'lead';
         foremanPatrolTimer = 2.0;
@@ -906,7 +911,9 @@ export function createMempoolStage(canvas, callbacks = {}) {
         const wm = world.builderMounds[winMoundIdx];
         world.spawnBloom(wm.x + 14, wm.y - 24, getActiveTheme().gold, 48);
         if (builderPenguins[winMoundIdx]) {
-          builderPenguins[winMoundIdx].triggerHop(0.96, world, null, -1);
+          // Rare celebratory victory backflip (~25% or big winning bid >= 0.025 ETH)
+          const bigWinFlip = winningBidEth >= 0.025 || Math.random() < 0.25;
+          builderPenguins[winMoundIdx].triggerHop(bigWinFlip ? 0.94 : 0.62, world, null, bigWinFlip ? -1 : null);
           builderPenguins[winMoundIdx].triggerChirp(world, null, getBuilderColor(wm.colorIdx));
         }
       }
@@ -964,10 +971,12 @@ export function createMempoolStage(canvas, callbacks = {}) {
       proposerPenguin.heaveEffort = 0;
       proposerPenguin.clearFlip();
     } else if (t < 8.65) {
-      // Explosive 360° forward-flip slam raising the plum wax-stamp mallet overhead!
+      // Leaps upward raising plum wax-stamp mallet overhead (rare 360° flip slam!)
       proposerState = 'leaping';
       const u = clamp((t - 8.2) / 0.45, 0, 1);
-      const jumpH = world.isMobile ? 28 : 42;
+      const jumpH = proposerFlipThisCycle
+        ? (world.isMobile ? 28 : 42)
+        : (world.isMobile ? 19 : 25);
       proposerPenguin.x = stampX;
       proposerPenguin.y = deckY - Math.sin(u * Math.PI) * jumpH;
       proposerPenguin.vx = 0;
@@ -975,7 +984,11 @@ export function createMempoolStage(canvas, callbacks = {}) {
       proposerPenguin.grounded = false;
       proposerPenguin.stampRaise = Math.sin(u * Math.PI);
       proposerPenguin.heaveEffort = 0;
-      proposerPenguin.setKinematicFlip(clamp(u / 0.90, 0, 1), 1);
+      if (proposerFlipThisCycle) {
+        proposerPenguin.setKinematicFlip(clamp(u / 0.90, 0, 1), 1);
+      } else {
+        proposerPenguin.clearFlip();
+      }
     } else if (t < 9.1) {
       // Exact stamp impact & follow-through!
       proposerState = 'stamping';
@@ -1035,11 +1048,12 @@ export function createMempoolStage(canvas, callbacks = {}) {
       world.stampAnvilBlock();
       const sealKey = cycleWinBlock?.blockNumber ?? cycleWinBlock?.slot ?? activeAuction?.slot ?? null;
       audio.blockSealed(winningBidEth || frontierTopEth, sealKey);
-      // Beat 4 Foreman: exact frame-synced celebratory backflip + chirp + SEALED ✓ wave!
+      // Beat 4 Foreman: exact frame-synced celebratory hop (rare backflip on big blocks / ~20%)!
       if (manualControlTimer <= 0) {
         const theme = getActiveTheme();
+        const doSealFlip = (winningBidEth >= 0.025) || Math.random() < 0.20;
         hero.facing = 1;
-        hero.triggerHop(0.92, world, null, -1);
+        hero.triggerHop(doSealFlip ? 0.90 : 0.56, world, null, doSealFlip ? -1 : null);
         hero.triggerChirp(world, null, theme.plum);
         hero.triggerForemanWave('SEALED ✓', theme.plum, 1.4);
         foremanState = 'cheer';
@@ -1074,7 +1088,7 @@ export function createMempoolStage(canvas, callbacks = {}) {
           hero.triggerForemanWave('★ BIG BLOCK!', theme.gold, 1.4);
         } else {
           hero.facing = 1;
-          hero.triggerHop(0.84, world, null, -1);
+          hero.triggerHop(0.46, null, null);
           hero.triggerForemanWave('CHAIN ✓', theme.verdigris, 1.25);
         }
       }
@@ -1169,11 +1183,12 @@ export function createMempoolStage(canvas, callbacks = {}) {
 
       const pushedEndX0 = braceX0 - slotPitch;
       const pushedEndX1 = braceX1 - slotPitch;
-      if (t < 11.62) {
+      const celebEndT = crewBackflipThisCycle ? 11.62 : 11.48;
+      if (t < celebEndT) {
         crewState = 'celebrating';
-        const hopU = clamp((t - 11.2) / 0.42, 0, 1);
-        const hopY = hy - Math.sin(hopU * Math.PI) * (world.isMobile ? 22 : 32);
-        const flipU = clamp(hopU / 0.92, 0, 1);
+        const hopU = clamp((t - 11.2) / (celebEndT - 11.2), 0, 1);
+        const hopH = crewBackflipThisCycle ? (world.isMobile ? 22 : 32) : 14;
+        const hopY = hy - Math.sin(hopU * Math.PI) * hopH;
         haulerPenguins[0].x = pushedEndX0;
         haulerPenguins[1].x = pushedEndX1;
         haulerPenguins[0].y = hopY;
@@ -1184,15 +1199,21 @@ export function createMempoolStage(canvas, callbacks = {}) {
         haulerPenguins[1].grounded = false;
         haulerPenguins[0].heaveEffort = 0;
         haulerPenguins[1].heaveEffort = 0;
-        haulerPenguins[0].setKinematicFlip(flipU, -1);
-        haulerPenguins[1].setKinematicFlip(flipU, -1);
+        if (crewBackflipThisCycle) {
+          const flipU = clamp(hopU / 0.92, 0, 1);
+          haulerPenguins[0].setKinematicFlip(flipU, -1);
+          haulerPenguins[1].setKinematicFlip(flipU, -1);
+        } else {
+          haulerPenguins[0].clearFlip();
+          haulerPenguins[1].clearFlip();
+        }
       } else {
-        if (crewState === 'celebrating') {
+        if (crewState === 'celebrating' && crewBackflipThisCycle) {
           haulerPenguins[0].finishFlipLanding(0.92, world);
           haulerPenguins[1].finishFlipLanding(0.92, world);
         }
         crewState = 'resetting';
-        const resetU = clamp((t - 11.62) / 0.38, 0, 1);
+        const resetU = clamp((t - celebEndT) / (12.0 - celebEndT), 0, 1);
         const e = easeInOutCubic(resetU);
         const nx0 = lerp(pushedEndX0, readyX0, e);
         const nx1 = lerp(pushedEndX1, readyX1, e);
@@ -1281,24 +1302,26 @@ export function createMempoolStage(canvas, callbacks = {}) {
         }
       }
 
-      // Playful bump when Hero Penguin runs into a passing Mempool Penguin -> cheeky backflip!
+      // Playful bump when Hero Penguin runs into a passing Mempool Penguin (rare ~22% backflip!)
       if (
         Math.abs(hero.x - p.x) < 30 &&
         Math.abs(hero.y - p.y) < 38 &&
         Math.abs(hero.vx) > 65 &&
         p.grounded
       ) {
-        p.vx += Math.sign(hero.vx) * 68;
-        p.triggerHop(0.76, world, null, -1);
+        const doFlip = Math.random() < 0.22;
+        p.vx += Math.sign(hero.vx) * 65;
+        p.triggerHop(doFlip ? 0.76 : 0.55, world, null, doFlip ? -1 : null);
       }
 
-      // Beat 1: Enter -> pass beneath Builder Mound -> frontflip-hop & toss physical colored ore arc -> exit cleanly!
+      // Beat 1: Enter -> pass beneath Builder Mound -> hop & toss physical colored ore arc (rare ~8% flip!)
       if (p.state === 'entering' && p.targetX !== null && Math.abs(p.x - p.targetX) < 20) {
         p.state = 'delivering';
         p.oreDelivered = true;
         p.carryingOre = false;
-        p.lingerTimer = 0.54 + Math.random() * 0.42;
-        p.triggerHop(0.78, null, null, 1);
+        const doFlip = Math.random() < 0.08;
+        p.lingerTimer = (doFlip ? 0.54 : 0.46) + Math.random() * 0.42;
+        p.triggerHop(doFlip ? 0.78 : 0.54, null, null, doFlip ? (Math.random() < 0.7 ? 1 : -1) : null);
         // Causal link: world.onOreImpact will swing the exact Builder Penguin's pickaxe on arrival!
         world.spawnOreArc(p.x + p.facing * 12, p.y - 34 * p.scale, p.targetMoundIdx, p.txKind);
       } else if (p.state === 'delivering') {
@@ -1360,7 +1383,7 @@ export function createMempoolStage(canvas, callbacks = {}) {
         if (alertTarget) {
           const theme = getActiveTheme();
           hero.facing = alertTarget.x >= hero.x ? 1 : -1;
-          hero.triggerHop(0.80, world, null, -1);
+          hero.triggerHop(0.46, null, null);
           if (alertTarget.txKind === 'poison') {
             hero.triggerForemanWave('☠ SPOOF!', theme.vermilion, 1.4);
           } else if (alertTarget.txKind === 'whale') {
@@ -1667,16 +1690,17 @@ export function createMempoolStage(canvas, callbacks = {}) {
       return;
     }
 
-    // 2. Petting / tapping Foreman Penguin chirps + backflips + waves paddle + flips nearby penguins!
+    // 2. Petting / tapping Foreman Penguin chirps + waves paddle (+ rare ~30% happy backflip!)
     if (hero.hitTest(pt.x, pt.y, isTouch ? 18 : 14)) {
       triggerHeroChirp();
-      if (hero.grounded) hero.triggerHop(0.86, world, audio, -1);
+      if (hero.grounded && Math.random() < 0.30) hero.triggerHop(0.86, world, audio, -1);
       hero.triggerForemanWave('PEEP!', getActiveTheme().ochre, 1.15);
       const nearby = [];
       for (const p of txPenguins) {
         const dist = Math.hypot(p.x - hero.x, p.y - hero.y);
         if (dist < 160) {
-          p.triggerHop(0.78, null, null, -1);
+          const doFlip = Math.random() < 0.12;
+          p.triggerHop(doFlip ? 0.78 : 0.45, null, null, doFlip ? -1 : null);
           nearby.push({ p, dist });
         }
       }
