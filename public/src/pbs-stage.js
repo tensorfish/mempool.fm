@@ -329,10 +329,12 @@ export function createMempoolStage(canvas, callbacks = {}) {
     proposerPenguin.stampRaise = 0;
     proposerPenguin.heaveEffort = 0;
     proposerPenguin.grounded = true;
+    proposerPenguin.clearFlip();
     haulerPenguins.forEach((hp) => {
       hp.heaveEffort = 0;
       hp.grounded = true;
       hp.facing = -1;
+      hp.clearFlip();
     });
   }
 
@@ -857,7 +859,7 @@ export function createMempoolStage(canvas, callbacks = {}) {
       const leadCol = getBuilderColor(frontierLeaderColorIdx);
       if (moundIdx !== -1 && builderPenguins[moundIdx]) {
         const bp = builderPenguins[moundIdx];
-        bp.triggerHop(0.50, world, null);
+        bp.triggerHop(0.84, world, null, -1);
         bp.triggerChirp(world, null, leadCol);
         bp.flashBidPaddle(1.05);
       }
@@ -865,7 +867,7 @@ export function createMempoolStage(canvas, callbacks = {}) {
         const m = world.builderMounds[moundIdx];
         const qRight = world.isMobile ? width : world.splitX;
         hero.targetX = clamp(m.x, 38, qRight - 38);
-        hero.triggerHop(0.48, null, null);
+        hero.triggerHop(0.82, world, null, -1);
         hero.triggerForemanWave('LEAD ↑', leadCol, 1.35);
         foremanState = 'lead';
         foremanPatrolTimer = 2.0;
@@ -904,7 +906,7 @@ export function createMempoolStage(canvas, callbacks = {}) {
         const wm = world.builderMounds[winMoundIdx];
         world.spawnBloom(wm.x + 14, wm.y - 24, getActiveTheme().gold, 48);
         if (builderPenguins[winMoundIdx]) {
-          builderPenguins[winMoundIdx].triggerHop(0.62, world, null);
+          builderPenguins[winMoundIdx].triggerHop(0.96, world, null, -1);
           builderPenguins[winMoundIdx].triggerChirp(world, null, getBuilderColor(wm.colorIdx));
         }
       }
@@ -947,6 +949,7 @@ export function createMempoolStage(canvas, callbacks = {}) {
       proposerPenguin.grounded = true;
       proposerPenguin.stampRaise = 0;
       proposerPenguin.heaveEffort = 0;
+      proposerPenguin.clearFlip();
     } else if (t < 8.2) {
       // Physically waddles right up beside the Seal Anvil as the winning block arrives!
       proposerState = 'walking';
@@ -959,11 +962,12 @@ export function createMempoolStage(canvas, callbacks = {}) {
       proposerPenguin.grounded = true;
       proposerPenguin.stampRaise = 0;
       proposerPenguin.heaveEffort = 0;
+      proposerPenguin.clearFlip();
     } else if (t < 8.65) {
-      // Physically leaps upward raising plum wax-stamp mallet overhead!
+      // Explosive 360° forward-flip slam raising the plum wax-stamp mallet overhead!
       proposerState = 'leaping';
       const u = clamp((t - 8.2) / 0.45, 0, 1);
-      const jumpH = world.isMobile ? 19 : 25;
+      const jumpH = world.isMobile ? 28 : 42;
       proposerPenguin.x = stampX;
       proposerPenguin.y = deckY - Math.sin(u * Math.PI) * jumpH;
       proposerPenguin.vx = 0;
@@ -971,6 +975,7 @@ export function createMempoolStage(canvas, callbacks = {}) {
       proposerPenguin.grounded = false;
       proposerPenguin.stampRaise = Math.sin(u * Math.PI);
       proposerPenguin.heaveEffort = 0;
+      proposerPenguin.setKinematicFlip(clamp(u / 0.90, 0, 1), 1);
     } else if (t < 9.1) {
       // Exact stamp impact & follow-through!
       proposerState = 'stamping';
@@ -981,6 +986,7 @@ export function createMempoolStage(canvas, callbacks = {}) {
       proposerPenguin.grounded = true;
       proposerPenguin.stampRaise = 0;
       proposerPenguin.heaveEffort = 0;
+      proposerPenguin.clearFlip();
     } else if (t < 9.7) {
       // Physically leans forward and nudges stamped block right onto the broadcast chute!
       proposerState = 'nudging';
@@ -1024,15 +1030,16 @@ export function createMempoolStage(canvas, callbacks = {}) {
     }
     if (t >= 8.65 && !stampImpacted) {
       stampImpacted = true;
+      proposerPenguin.finishFlipLanding(1.0, world);
       proposerPenguin.triggerStamp(world);
       world.stampAnvilBlock();
       const sealKey = cycleWinBlock?.blockNumber ?? cycleWinBlock?.slot ?? activeAuction?.slot ?? null;
       audio.blockSealed(winningBidEth || frontierTopEth, sealKey);
-      // Beat 4 Foreman: exact frame-synced celebratory hop + chirp + SEALED ✓ wave!
+      // Beat 4 Foreman: exact frame-synced celebratory backflip + chirp + SEALED ✓ wave!
       if (manualControlTimer <= 0) {
         const theme = getActiveTheme();
         hero.facing = 1;
-        hero.triggerHop(0.56, world, null);
+        hero.triggerHop(0.92, world, null, -1);
         hero.triggerChirp(world, null, theme.plum);
         hero.triggerForemanWave('SEALED ✓', theme.plum, 1.4);
         foremanState = 'cheer';
@@ -1067,7 +1074,7 @@ export function createMempoolStage(canvas, callbacks = {}) {
           hero.triggerForemanWave('★ BIG BLOCK!', theme.gold, 1.4);
         } else {
           hero.facing = 1;
-          hero.triggerHop(0.46, null, null);
+          hero.triggerHop(0.84, world, null, -1);
           hero.triggerForemanWave('CHAIN ✓', theme.verdigris, 1.25);
         }
       }
@@ -1162,10 +1169,11 @@ export function createMempoolStage(canvas, callbacks = {}) {
 
       const pushedEndX0 = braceX0 - slotPitch;
       const pushedEndX1 = braceX1 - slotPitch;
-      if (t < 11.48) {
+      if (t < 11.62) {
         crewState = 'celebrating';
-        const hopU = clamp((t - 11.2) / 0.28, 0, 1);
-        const hopY = hy - Math.sin(hopU * Math.PI) * 14;
+        const hopU = clamp((t - 11.2) / 0.42, 0, 1);
+        const hopY = hy - Math.sin(hopU * Math.PI) * (world.isMobile ? 22 : 32);
+        const flipU = clamp(hopU / 0.92, 0, 1);
         haulerPenguins[0].x = pushedEndX0;
         haulerPenguins[1].x = pushedEndX1;
         haulerPenguins[0].y = hopY;
@@ -1176,9 +1184,15 @@ export function createMempoolStage(canvas, callbacks = {}) {
         haulerPenguins[1].grounded = false;
         haulerPenguins[0].heaveEffort = 0;
         haulerPenguins[1].heaveEffort = 0;
+        haulerPenguins[0].setKinematicFlip(flipU, -1);
+        haulerPenguins[1].setKinematicFlip(flipU, -1);
       } else {
+        if (crewState === 'celebrating') {
+          haulerPenguins[0].finishFlipLanding(0.92, world);
+          haulerPenguins[1].finishFlipLanding(0.92, world);
+        }
         crewState = 'resetting';
-        const resetU = clamp((t - 11.48) / 0.52, 0, 1);
+        const resetU = clamp((t - 11.62) / 0.38, 0, 1);
         const e = easeInOutCubic(resetU);
         const nx0 = lerp(pushedEndX0, readyX0, e);
         const nx1 = lerp(pushedEndX1, readyX1, e);
@@ -1267,28 +1281,24 @@ export function createMempoolStage(canvas, callbacks = {}) {
         }
       }
 
-      // Playful bump when Hero Penguin runs into a passing Mempool Penguin!
+      // Playful bump when Hero Penguin runs into a passing Mempool Penguin -> cheeky backflip!
       if (
         Math.abs(hero.x - p.x) < 30 &&
         Math.abs(hero.y - p.y) < 38 &&
         Math.abs(hero.vx) > 65 &&
         p.grounded
       ) {
-        p.vy = -210;
-        p.grounded = false;
-        p.vx += Math.sign(hero.vx) * 62;
-        p.scaleX = 0.88;
-        p.scaleY = 1.15;
-        world.spawnDust(p.x, p.y, hero.vx * 0.4, 3, getActiveTheme().ochre);
+        p.vx += Math.sign(hero.vx) * 68;
+        p.triggerHop(0.76, world, null, -1);
       }
 
-      // Beat 1: Enter -> pass beneath Builder Mound -> hop & toss physical colored ore arc -> exit cleanly!
+      // Beat 1: Enter -> pass beneath Builder Mound -> frontflip-hop & toss physical colored ore arc -> exit cleanly!
       if (p.state === 'entering' && p.targetX !== null && Math.abs(p.x - p.targetX) < 20) {
         p.state = 'delivering';
         p.oreDelivered = true;
         p.carryingOre = false;
-        p.lingerTimer = 0.46 + Math.random() * 0.42;
-        p.triggerHop(0.54, null, null);
+        p.lingerTimer = 0.54 + Math.random() * 0.42;
+        p.triggerHop(0.78, null, null, 1);
         // Causal link: world.onOreImpact will swing the exact Builder Penguin's pickaxe on arrival!
         world.spawnOreArc(p.x + p.facing * 12, p.y - 34 * p.scale, p.targetMoundIdx, p.txKind);
       } else if (p.state === 'delivering') {
@@ -1350,7 +1360,7 @@ export function createMempoolStage(canvas, callbacks = {}) {
         if (alertTarget) {
           const theme = getActiveTheme();
           hero.facing = alertTarget.x >= hero.x ? 1 : -1;
-          hero.triggerHop(0.46, null, null);
+          hero.triggerHop(0.80, world, null, -1);
           if (alertTarget.txKind === 'poison') {
             hero.triggerForemanWave('☠ SPOOF!', theme.vermilion, 1.4);
           } else if (alertTarget.txKind === 'whale') {
@@ -1657,15 +1667,16 @@ export function createMempoolStage(canvas, callbacks = {}) {
       return;
     }
 
-    // 2. Petting / tapping Foreman Penguin chirps + waves paddle + hops nearby penguins (capped to 2 closest chirp blooms!)
+    // 2. Petting / tapping Foreman Penguin chirps + backflips + waves paddle + flips nearby penguins!
     if (hero.hitTest(pt.x, pt.y, isTouch ? 18 : 14)) {
       triggerHeroChirp();
+      if (hero.grounded) hero.triggerHop(0.86, world, audio, -1);
       hero.triggerForemanWave('PEEP!', getActiveTheme().ochre, 1.15);
       const nearby = [];
       for (const p of txPenguins) {
         const dist = Math.hypot(p.x - hero.x, p.y - hero.y);
         if (dist < 160) {
-          p.triggerHop(0.45, null, null);
+          p.triggerHop(0.78, null, null, -1);
           nearby.push({ p, dist });
         }
       }
@@ -1945,6 +1956,9 @@ export function createMempoolStage(canvas, callbacks = {}) {
         foremanState,
         foremanCallout: hero.foremanCallout || null,
         foremanX: Math.round(hero.x),
+        heroFlipActive: hero.flipActive,
+        heroFlipAngleDeg: Math.round((hero.flipAngle * 180) / Math.PI),
+        flippingTxCount: txPenguins.filter((p) => p.flipActive).length,
         chainShiftProgress: Number(chainShiftProgress.toFixed(3)),
         hasDeliveringBlock: Boolean(world.deliveringBlock),
         hasAnvilBlock: Boolean(world.anvilBlock),

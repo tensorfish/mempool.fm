@@ -23,6 +23,15 @@ function clamp(v, lo, hi) {
   return Math.max(lo, Math.min(hi, v));
 }
 
+function flipEase(u) {
+  const t = clamp(u, 0, 1);
+  // Immediate takeoff whip, fast tucked spin across inverted apex, clean open-out to upright
+  const s = t * t * (3 - 2 * t);
+  return t * 0.22 + s * 0.78;
+}
+
+const FLIP_PIVOT_Y = -50; // Canonical torso center of mass (feet at y=0, crown at y=-93)
+
 function rotatePt(pt, pivotX, pivotY, angle) {
   const c = Math.cos(angle);
   const s = Math.sin(angle);
@@ -134,6 +143,19 @@ export class PenguinActor {
     this.coyoteTimer = 0;
     this.jumpBuffer = 0;
     this.dropThroughTimer = 0;
+    this.shadowY = y;
+
+    // Acrobatic 360° inflatable-penguin flip state
+    this.flipActive = false;
+    this.flipDir = -1;          // +1 = frontflip (head-first), -1 = backflip (feet-over-beak)
+    this.flipProgress = 0;      // 0..1 normalized spin progress
+    this.flipDuration = 0.54;   // airtime-matched spin duration (s)
+    this.flipAngle = 0;         // current rotation around torso center (radians)
+    this.flipTuck = 0;          // 0..1 plump mid-flip tuck intensity
+    this.flipLandTimer = 0;     // post-flip "stuck the landing!" flipper flare & wobble
+    this.flipLandMaxDur = 0.42;
+    this.flipLandDir = -1;
+    this.wasFlippingAirborne = false;
 
     // Animation state
     this.walkPhase = opts.walkPhase ?? Math.random() * Math.PI * 2;
@@ -232,18 +254,93 @@ export class PenguinActor {
     }
   }
 
-  triggerHop(strength = 1, world = null, audio = null) {
-    this.vy = -380 * strength;
+  startFlip(dir = null, duration = 0.54) {
+    // Choose frontflip (+1) when moving briskly forward, standing backflip (-1) when stationary/celebrating
+    let resolvedDir = dir;
+    if (resolvedDir !== 1 && resolvedDir !== -1) {
+      const forwardSpeed = this.vx * this.facing;
+      resolvedDir = forwardSpeed > 42 ? 1 : -1;
+    }
+    this.flipActive = true;
+    this.flipDir = resolvedDir;
+    this.flipProgress = 0;
+    this.flipDuration = clamp(duration, 0.34, 0.85);
+    this.flipAngle = 0;
+    this.flipTuck = 0;
+    this.flipLandTimer = 0;
+    this.flipLandDir = resolvedDir;
+    this.wasFlippingAirborne = true;
+    // Slight rotational momentum kick into the misregistered gouache wash lag
+    this.washVelX -= resolvedDir * this.facing * 58;
+    this.washVelY += 72;
+  }
+
+  setKinematicFlip(progress01, dir = 1) {
+    const u = clamp(progress01, 0, 1);
+    const d = dir >= 0 ? 1 : -1;
+    this.flipActive = u > 0.001 && u < 0.999;
+    this.flipDir = d;
+    this.flipLandDir = d;
+    this.flipProgress = u;
+    this.flipAngle = d * flipEase(u) * Math.PI * 2;
+    this.flipTuck = Math.sin(u * Math.PI);
+    this.wasFlippingAirborne = u > 0.01;
+    if (u > 0.01 && u < 0.99) {
+      this.kineticTimer = Math.max(this.kineticTimer, 0.25);
+    }
+  }
+
+  finishFlipLanding(impact = 0.9, world = null) {
+    const hadFlip = this.flipActive || this.wasFlippingAirborne;
+    this.flipActive = false;
+    this.flipProgress = 0;
+    this.flipAngle = 0;
+    this.flipTuck = 0;
+    this.wasFlippingAirborne = false;
+    if (!hadFlip) return false;
+
+    // Plush inflatable-penguin landing stick: deep chunky squash + triumphant balance wobble!
+    const sq = clamp(0.18 + impact * 0.11, 0.18, 0.30);
+    this.scaleX = Math.max(this.scaleX, 1 + sq);
+    this.scaleY = Math.min(this.scaleY, 1 - sq * 0.84);
+    this.washVelY -= 85 + impact * 45;
+    this.flipLandMaxDur = 0.40;
+    this.flipLandTimer = this.flipLandMaxDur;
+    this.kineticTimer = Math.max(this.kineticTimer, 0.42);
+    if (world) {
+      const theme = getActiveTheme();
+      world.spawnDust(this.x, this.y, this.vx * 0.4, 5, theme.umber);
+    }
+    return true;
+  }
+
+  clearFlip() {
+    this.flipActive = false;
+    this.flipProgress = 0;
+    this.flipAngle = 0;
+    this.flipTuck = 0;
+    this.wasFlippingAirborne = false;
+  }
+
+  triggerHop(strength = 1, world = null, audio = null, flipDir = null) {
+    // Ensure enough airtime for a clean, buoyant 360° inflatable-penguin flip
+    const effStrength = clamp(strength, 0.68, 1.35);
+    const jumpVy = -450 * effStrength;
+    const gravity = this.role === 'hero' ? 1240 : this.role === 'builder' ? 1150 : 1100;
+    const hangTime = (2 * Math.abs(jumpVy)) / gravity;
+
+    this.shadowY = this.activePlatform ? this.activePlatform.y : (this.groundFloorY ?? this.y);
+    this.vy = jumpVy;
     this.grounded = false;
     this.coyoteTimer = 0;
-    this.scaleX = 0.87;
-    this.scaleY = 1.15;
-    this.washVelY += 70 * strength;
-    this.kineticTimer = Math.max(this.kineticTimer, 0.38);
+    this.scaleX = 0.82;
+    this.scaleY = 1.21;
+    this.kineticTimer = Math.max(this.kineticTimer, 0.48);
+    this.startFlip(flipDir, hangTime * 0.80);
     if (audio) audio.flap(true);
     if (world) {
       const theme = getActiveTheme();
-      world.spawnDust(this.x, this.y, this.vx, 4, theme.umber);
+      world.spawnDust(this.x, this.y, this.vx, 5, theme.umber);
     }
   }
 
@@ -349,21 +446,29 @@ export class PenguinActor {
     if (this.dropThroughTimer > 0) this.dropThroughTimer = Math.max(0, this.dropThroughTimer - dt);
 
     if (this.jumpBuffer > 0 && this.coyoteTimer > 0) {
-      this.vy = -515;
+      const jumpVy = -545;
+      const hangTime = (2 * Math.abs(jumpVy)) / 1240;
+      this.shadowY = this.activePlatform ? this.activePlatform.y : world.groundY;
+      this.vy = jumpVy;
       this.grounded = false;
       this.activePlatform = null;
       this.coyoteTimer = 0;
       this.jumpBuffer = 0;
       this.isSliding = false;
-      this.scaleX = 0.86;
-      this.scaleY = 1.16;
-      this.washVelY += 80;
-      this.kineticTimer = 0.4;
+      this.scaleX = 0.82;
+      this.scaleY = 1.22;
+      this.kineticTimer = 0.52;
+      // Running jump -> crisp tucked frontflip; standing jump -> explosive standing backflip!
+      const forwardSpeed = this.vx * this.facing;
+      const dir = Math.abs(this.vx) > 45 ? (forwardSpeed >= 0 ? 1 : -1) : -1;
+      this.startFlip(dir, hangTime * 0.74);
       if (audio) audio.flap(true);
-      if (world) world.spawnDust(this.x, this.y, this.vx, 5, theme.umber);
+      if (world) world.spawnDust(this.x, this.y, this.vx, 6, theme.umber);
     }
 
-    this.isGliding = !this.grounded && input.jumpHeld && this.vy > 15;
+    // Allow holding Jump to flap-glide smoothly once the 360° flip opens out!
+    const flipReadyForGlide = !this.flipActive || this.flipProgress >= 0.78;
+    this.isGliding = !this.grounded && input.jumpHeld && this.vy > 15 && flipReadyForGlide;
     const gravity = this.isGliding ? 320 : 1240;
     const maxFall = this.isGliding ? 130 : 760;
     this.vy = Math.min(maxFall, this.vy + gravity * dt);
@@ -438,18 +543,35 @@ export class PenguinActor {
       this.activePlatform = null;
     }
 
-    if (landedNow && landingImpact > 0.14) {
-      const sq = Math.min(0.24, landingImpact * 0.22);
-      this.scaleX = 1 + sq;
-      this.scaleY = 1 - sq * 0.85;
-      this.washVelY -= landingImpact * 95;
-      this.kineticTimer = Math.max(this.kineticTimer, 0.34);
-      if (audio) audio.land(landingImpact);
-      if (world) {
-        world.spawnDust(this.x, this.y, this.vx, 6, theme.umber);
-        if (landedPlatform) {
-          world.nudgePlatform(landedPlatform, landingImpact);
-          world.spawnBloom(this.x, this.y, theme.ochre, 28);
+    // Keep contact shadow anchored directly beneath the penguin on the nearest walkable surface
+    if (this.grounded) {
+      this.shadowY = this.y;
+    } else {
+      let bestShadowY = world.groundY;
+      for (const p of allPerches) {
+        const halfW = p.width * 0.48;
+        if (this.x >= p.x - halfW && this.x <= p.x + halfW && p.y >= this.y - 4 && p.y < bestShadowY) {
+          bestShadowY = p.y;
+        }
+      }
+      this.shadowY = bestShadowY;
+    }
+
+    if (landedNow) {
+      const stuckFlip = this.finishFlipLanding(Math.max(0.45, landingImpact), world);
+      if (landingImpact > 0.14 || stuckFlip) {
+        const sq = Math.min(0.26, Math.max(stuckFlip ? 0.22 : 0, landingImpact * 0.22));
+        this.scaleX = Math.max(this.scaleX, 1 + sq);
+        this.scaleY = Math.min(this.scaleY, 1 - sq * 0.85);
+        this.washVelY -= landingImpact * 95;
+        this.kineticTimer = Math.max(this.kineticTimer, 0.38);
+        if (audio) audio.land(Math.max(landingImpact, stuckFlip ? 0.85 : 0));
+        if (world) {
+          world.spawnDust(this.x, this.y, this.vx, 6, theme.umber);
+          if (landedPlatform) {
+            world.nudgePlatform(landedPlatform, Math.max(landingImpact, 0.7));
+            world.spawnBloom(this.x, this.y, theme.ochre, 28);
+          }
         }
       }
     }
@@ -510,15 +632,19 @@ export class PenguinActor {
         }
       }
 
-      // SWAP penguins briskly hop through the reeds!
+      // SWAP penguins briskly frontflip-hop through the reeds!
       if (isSwap && this.grounded && Math.abs(this.vx) > 40) {
         this.hopCooldown -= dt;
         if (this.hopCooldown <= 0) {
-          this.vy = -255 - Math.random() * 55;
+          const jumpVy = -355 - Math.random() * 55;
+          const hangTime = (2 * Math.abs(jumpVy)) / 1100;
+          this.shadowY = this.groundFloorY ?? world.groundY;
+          this.vy = jumpVy;
           this.grounded = false;
-          this.scaleX = 0.88;
-          this.scaleY = 1.14;
-          this.hopCooldown = 0.75 + Math.random() * 0.9;
+          this.scaleX = 0.83;
+          this.scaleY = 1.19;
+          this.startFlip(1, hangTime * 0.80);
+          this.hopCooldown = 0.95 + Math.random() * 1.05;
         }
       }
 
@@ -539,24 +665,29 @@ export class PenguinActor {
       this.x += this.vx * dt;
       this.y += this.vy * dt;
 
-      // Let hopping tx penguins occasionally bounce off user-placed sandbox mounds!
+      // Let hopping tx penguins occasionally bounce-flip off user-placed sandbox mounds!
       if (this.vy > 0 && world && world.platforms) {
         for (const p of world.platforms) {
           const hw = p.width * 0.45;
           if (this.x >= p.x - hw && this.x <= p.x + hw && prevY <= p.y + 8 && this.y >= p.y) {
             this.y = p.y;
-            this.vy = -220;
-            world.nudgePlatform(p, 0.55);
+            this.vy = -340;
+            this.startFlip(1, 0.50);
+            world.nudgePlatform(p, 0.65);
             break;
           }
         }
       }
 
       const floorY = this.groundFloorY ?? world.groundY;
+      this.shadowY = floorY;
       if (this.y >= floorY) {
-        if (!this.grounded && this.vy > 110) {
-          this.scaleX = 1.12;
-          this.scaleY = 0.89;
+        if (!this.grounded) {
+          const stuckFlip = this.finishFlipLanding(Math.abs(this.vy) / 420, world);
+          if (!stuckFlip && this.vy > 110) {
+            this.scaleX = 1.12;
+            this.scaleY = 0.89;
+          }
         }
         this.y = floorY;
         this.vy = 0;
@@ -573,20 +704,25 @@ export class PenguinActor {
         world.disturbReeds(this.x, this.y - 34 * this.scale, this.vx * 0.65, this.vy, null);
       }
     } else if (this.role === 'builder') {
-      // Builder penguins stay perched on their quarry mound, hopping & swinging pickaxe
+      // Builder penguins stay perched on their quarry mound, backflipping & swinging pickaxe
+      const perchY = this.activePlatform ? this.activePlatform.y : world.groundY;
+      this.shadowY = perchY;
       if (!this.grounded) {
-        this.vy = Math.min(600, this.vy + 1150 * dt);
+        this.vy = Math.min(620, this.vy + 1150 * dt);
         this.flapPhase += dt * 18;
         this.y += this.vy * dt;
-        const perchY = this.activePlatform ? this.activePlatform.y : world.groundY;
         if (this.y >= perchY) {
           this.y = perchY;
+          const impact = Math.abs(this.vy) / 420;
           this.vy = 0;
           this.grounded = true;
-          this.scaleX = 1.14;
-          this.scaleY = 0.88;
+          const stuckFlip = this.finishFlipLanding(impact, world);
+          if (!stuckFlip) {
+            this.scaleX = 1.14;
+            this.scaleY = 0.88;
+          }
           if (this.activePlatform && world) {
-            world.nudgePlatform(this.activePlatform, 0.55);
+            world.nudgePlatform(this.activePlatform, stuckFlip ? 0.78 : 0.55);
           }
         }
       } else if (this.activePlatform) {
@@ -595,18 +731,23 @@ export class PenguinActor {
       this.slideBlend = lerp(this.slideBlend, 0, Math.min(1, dt * 10));
     } else if (this.role === 'crew') {
       // Crew penguins (proposer stamp penguin & block haulers)
+      const floorY = this.anchorY ?? world.groundY;
+      this.shadowY = floorY;
       if (!this.kinematic) {
         if (!this.grounded) {
-          this.vy = Math.min(600, this.vy + 1200 * dt);
+          this.vy = Math.min(620, this.vy + 1200 * dt);
           this.flapPhase += dt * 17;
           this.y += this.vy * dt;
-          const floorY = this.anchorY ?? world.groundY;
           if (this.y >= floorY) {
             this.y = floorY;
+            const impact = Math.abs(this.vy) / 420;
             this.vy = 0;
             this.grounded = true;
-            this.scaleX = 1.15;
-            this.scaleY = 0.86;
+            const stuckFlip = this.finishFlipLanding(impact, world);
+            if (!stuckFlip) {
+              this.scaleX = 1.15;
+              this.scaleY = 0.86;
+            }
           }
         }
         this.x += this.vx * dt;
@@ -649,6 +790,30 @@ export class PenguinActor {
   }
 
   #updateSpringsAndTimers(dt, time) {
+    // Advance physics-driven 360° aerial flip (kinematic crew sets flipProgress directly)
+    if (!this.kinematic) {
+      if (this.flipActive) {
+        if (this.grounded) {
+          this.clearFlip();
+        } else {
+          this.flipProgress = Math.min(1, this.flipProgress + dt / Math.max(0.28, this.flipDuration));
+          this.flipAngle = this.flipDir * flipEase(this.flipProgress) * Math.PI * 2;
+          this.flipTuck = Math.sin(this.flipProgress * Math.PI);
+          if (this.flipProgress >= 1) {
+            this.flipActive = false;
+            this.flipAngle = 0;
+            this.flipTuck = 0;
+          }
+        }
+      } else if (this.flipTuck > 0.001) {
+        this.flipTuck = lerp(this.flipTuck, 0, Math.min(1, dt * 18));
+        this.flipAngle = lerp(this.flipAngle, 0, Math.min(1, dt * 18));
+      }
+    }
+    if (this.flipLandTimer > 0) {
+      this.flipLandTimer = Math.max(0, this.flipLandTimer - dt);
+    }
+
     // Elastic squash/stretch (k=220, d=16)
     const kScale = 220;
     const dScale = 16;
@@ -677,6 +842,8 @@ export class PenguinActor {
     const isMoving =
       Math.abs(this.vx) > 12 ||
       !this.grounded ||
+      this.flipActive ||
+      this.flipLandTimer > 0 ||
       this.isSliding ||
       this.chirpTimer > 0 ||
       this.pickaxeTimer > 0 ||
@@ -746,10 +913,16 @@ export class PenguinActor {
     const breath = (1 - this.moveBlend) * Math.sin(time * 2.2 + this.seed) * 1.1;
     const waddleRoll = sinW * (isPoison ? 0.18 : 0.13) * this.moveBlend + poisonTwitch;
     const speedLean = clamp(this.vx * this.facing * 0.00055, -0.08, 0.14);
-    const airTilt = !this.grounded ? clamp(this.vy * 0.00032, -0.18, 0.22) : 0;
+    const airTilt = (!this.grounded && !this.flipActive) ? clamp(this.vy * 0.00032, -0.18, 0.22) : 0;
     const heaveLean = this.heaveEffort * 0.26;
+    const landFrac = this.flipLandTimer > 0 ? clamp(this.flipLandTimer / Math.max(0.1, this.flipLandMaxDur), 0, 1) : 0;
+    const landU = 1 - landFrac;
+    // Cheeky inflatable-suit balance catch wobble right after sticking a flip!
+    const flipLandWobble = landFrac > 0
+      ? Math.sin(landU * Math.PI * 2.2) * landFrac * 0.19 * this.flipLandDir
+      : 0;
     const slidePitch = this.slideBlend * 1.24;
-    const totalPitch = (waddleRoll + speedLean + airTilt + this.headTilt + heaveLean) * (1 - this.slideBlend * 0.85) + slidePitch;
+    const totalPitch = (waddleRoll + speedLean + airTilt + this.headTilt + heaveLean + flipLandWobble) * (1 - this.slideBlend * 0.85) + slidePitch;
 
     const bodyOffsetX = -22 * this.slideBlend;
     const bodyOffsetY = (waddleBob + breath) * (1 - this.slideBlend) - 10 * this.slideBlend;
@@ -828,12 +1001,16 @@ export class PenguinActor {
       ctx.restore();
     }
 
-    // Soft contact shadow under feet / sliding belly
-    const groundDist = Math.max(0, (this.activePlatform ? this.activePlatform.y : drawY) - drawY);
-    const shadowAlpha = clamp(0.22 - groundDist * 0.001, 0.06, 0.22) * alpha;
+    // Soft contact shadow anchored on the ground/mound beneath the penguin (shrinks & softens with flip altitude!)
+    const shadowBaseY = this.grounded
+      ? drawY
+      : Math.max(drawY, (this.shadowY ?? drawY) + (this.activePlatform ? (this.activePlatform.bounce || 0) : 0));
+    const groundDist = Math.max(0, shadowBaseY - drawY);
+    const altShadowScale = clamp(1 - groundDist * 0.0042, 0.44, 1);
+    const shadowAlpha = clamp(0.22 - groundDist * 0.0014, 0.05, 0.22) * alpha;
     ctx.save();
-    ctx.translate(this.x + this.facing * 6 * this.slideBlend * this.scale, drawY + 2);
-    ctx.scale((1.15 + this.slideBlend * 0.95) * this.scale, 0.32 * this.scale);
+    ctx.translate(this.x + this.facing * 6 * this.slideBlend * this.scale, shadowBaseY + 2);
+    ctx.scale((1.15 + this.slideBlend * 0.95) * altShadowScale * this.scale, 0.32 * altShadowScale * this.scale);
     ctx.fillStyle = theme.shadowColor;
     ctx.globalAlpha = shadowAlpha;
     ctx.beginPath();
@@ -851,10 +1028,59 @@ export class PenguinActor {
     const localLagX = this.washLagX * flipSign;
     const localLagY = this.washLagY;
 
+    // Subtle hand-inked kinetic motion-arc swoosh behind mid-flip penguin (1 fast stroked arc!)
+    const tuck = this.flipTuck;
+    if (tuck > 0.16 && !isCompact) {
+      ctx.save();
+      ctx.translate(0, FLIP_PIVOT_Y);
+      const leadA = this.flipAngle - Math.PI * 0.5;
+      const tailSpan = 0.85 * tuck;
+      const a0 = this.flipDir > 0 ? leadA - tailSpan : leadA;
+      const a1 = this.flipDir > 0 ? leadA : leadA + tailSpan;
+      ctx.strokeStyle = theme.ink;
+      ctx.lineCap = 'round';
+      ctx.lineWidth = 1.6;
+      ctx.globalAlpha = alpha * tuck * 0.28;
+      ctx.beginPath();
+      ctx.arc(0, 0, 46, a0, a1);
+      ctx.stroke();
+      ctx.lineWidth = 1.1;
+      ctx.globalAlpha = alpha * tuck * 0.18;
+      ctx.beginPath();
+      ctx.arc(0, 0, 53, a0 + 0.12 * this.flipDir, a1 - 0.08 * this.flipDir);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Center-of-mass 360° flip rotation & chubby inflatable-suit tuck (wraps feet + body together!)
+    const isFlippingDraw = Math.abs(this.flipAngle) > 0.0005 || tuck > 0.001;
+    if (isFlippingDraw) {
+      ctx.save();
+      ctx.translate(0, FLIP_PIVOT_Y);
+      ctx.rotate(this.flipAngle);
+      ctx.scale(1 + tuck * 0.13, 1 - tuck * 0.13);
+      ctx.translate(0, -FLIP_PIVOT_Y);
+    }
+
     // 1. FEET
     const computeFoot = (phaseOffset, hipLocalX) => {
       const hip = bodyToChar(hipLocalX, -13);
       if (!this.grounded) {
+        if (tuck > 0.04) {
+          // Tuck little feet neatly up under the round belly during 360° flip, snap down before touchdown!
+          const kick = Math.sin(this.flipProgress * Math.PI * 2 + phaseOffset) * 2.4 * tuck;
+          const tuckedAnkle = bodyToChar(
+            hipLocalX + this.flipDir * 4.5 * tuck + kick * 0.4,
+            lerp(0, -10.5, tuck)
+          );
+          return {
+            hipX: hip.x,
+            hipY: hip.y,
+            x: tuckedAnkle.x,
+            y: tuckedAnkle.y,
+            angle: totalPitch + (this.flipDir > 0 ? 0.62 : -0.48) * tuck,
+          };
+        }
         const dangle = Math.sin(this.flapPhase + phaseOffset) * 3.5;
         const airAnkle = bodyToChar(hipLocalX - 2 + dangle, 0);
         return {
@@ -909,21 +1135,37 @@ export class PenguinActor {
       ? -0.92 + Math.sin(time * 18 + this.seed) * 0.34
       : 0;
 
-    const farWingAngle = !this.grounded && this.stampRaise < 0.05 && this.foremanWaveTimer <= 0
-      ? -0.85 + Math.sin(this.flapPhase) * 0.78
-      : this.isSliding
-        ? -0.45
-        : this.heaveEffort > 0.1
-          ? -0.68 - Math.sin(time * 14) * 0.10
-          : -0.05 + sinW * 0.28 * this.moveBlend + Math.sin(time * 2.2 + this.seed) * 0.04 + pickSwing * 0.8 + stampSwing + foremanWave;
+    // Post-flip "ta-da! stuck the landing!" flipper flare
+    const landFlareFar = landFrac > 0 ? -0.92 * Math.sin(landFrac * Math.PI * 0.85) : 0;
+    const landFlareNear = landFrac > 0 ? -0.82 * Math.sin(landFrac * Math.PI * 0.85) : 0;
 
-    const nearWingAngle = !this.grounded && this.stampRaise < 0.05
-      ? -0.95 + Math.sin(this.flapPhase + 0.35) * 0.85
-      : this.isSliding
-        ? 0.32
-        : this.heaveEffort > 0.1
-          ? -0.58 + Math.sin(time * 14) * 0.08
-          : 0.06 - sinW * 0.24 * this.moveBlend + (this.chirpTimer > 0 ? -0.28 : 0) + pickSwing * 0.55;
+    // Dynamic mid-flip flipper choreography: fling wide on takeoff, sweep tight in tuck, flare to spot landing!
+    const flipFarWing = tuck > 0.04
+      ? lerp(-1.18, -0.52 + this.flipDir * 0.28, tuck) + Math.sin(this.flipProgress * Math.PI * 3) * 0.24
+      : null;
+    const flipNearWing = tuck > 0.04
+      ? lerp(-1.12, -0.45 - this.flipDir * 0.22, tuck) - Math.sin(this.flipProgress * Math.PI * 3) * 0.22
+      : null;
+
+    const farWingAngle = flipFarWing !== null && this.stampRaise < 0.05 && this.foremanWaveTimer <= 0
+      ? flipFarWing
+      : !this.grounded && this.stampRaise < 0.05 && this.foremanWaveTimer <= 0
+        ? -0.85 + Math.sin(this.flapPhase) * 0.78
+        : this.isSliding
+          ? -0.45
+          : this.heaveEffort > 0.1
+            ? -0.68 - Math.sin(time * 14) * 0.10
+            : -0.05 + sinW * 0.28 * this.moveBlend + Math.sin(time * 2.2 + this.seed) * 0.04 + pickSwing * 0.8 + stampSwing + foremanWave + landFlareFar;
+
+    const nearWingAngle = flipNearWing !== null
+      ? flipNearWing
+      : !this.grounded && this.stampRaise < 0.05
+        ? -0.95 + Math.sin(this.flapPhase + 0.35) * 0.85
+        : this.isSliding
+          ? 0.32
+          : this.heaveEffort > 0.1
+            ? -0.58 + Math.sin(time * 14) * 0.08
+            : 0.06 - sinW * 0.24 * this.moveBlend + (this.chirpTimer > 0 ? -0.28 : 0) + pickSwing * 0.55 + landFlareNear;
 
     // Avoid GPU `multiply` pipeline flushes on the ~12-20 moving mempool tx penguins
     // while preserving lush `multiply` wash blending on Hero/Foreman, Builders, and Crew!
@@ -1165,6 +1407,10 @@ export class PenguinActor {
 
     // 3. NEAR FOOT
     this.#drawFoot(ctx, nearFoot, boilFrame, this.seed + 211, 0.95, theme, isCompact);
+
+    if (isFlippingDraw) {
+      ctx.restore(); // end center-of-mass flip transform
+    }
 
     ctx.restore();
 
